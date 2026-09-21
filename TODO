@@ -86,3 +86,15 @@ def test_create_checkout_session_rejects_when_booked_in_past(client, db_session)
 
     assert_status(response, status.HTTP_400_BAD_REQUEST)
 ```
+
+we shouldn't force the user to name a particular contraint. These To be auto-generated, and they should default to be a nice user-friendly name. This might be possible already, but we may need to upgrade our instructions so AI knows the proper way to do this.
+
+```
+    __table_args__ = (
+        UniqueConstraint(
+            "distribution_id",
+            "variant",
+            name="uq_downloadable_video_distribution_variant",
+        ),
+    )
+```
