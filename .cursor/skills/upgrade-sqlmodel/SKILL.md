@@ -33,6 +33,16 @@ uv add "typeid-python==<latest>"
 
 Run only the package that moved. `uv add` updates `uv.lock`.
 
+## Commit
+
+A sqlmodel pin change is a `fix:` commit. release-please opens a release for `fix:` and skips `build(deps):` commits. Squash merges are required, and the pull request title becomes the commit on `master`, so the title and the commit subject are the same:
+
+```text
+fix: bump sqlmodel to <version>
+```
+
+When typeid-python moves in that same change, name both packages in the subject (`fix: ship sqlmodel <version> and typeid-python <version>`). A typeid-python pin change on its own uses `fix:` as well.
+
 ## The two patches are different
 
 ### `get_column_from_field_patch.py` is a copy
