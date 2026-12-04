@@ -1,4 +1,5 @@
-from typing import Any, Generator, assert_type
+from collections.abc import Iterator
+from typing import assert_type
 import uuid
 
 import sqlmodel as sm
@@ -22,7 +23,7 @@ def test_basic_types(create_and_wipe_database):
     assert isinstance(qw, QueryWrapper)
 
     all_records = qw.all()
-    assert_type(all_records, Generator[ExampleRecord, Any, None])
+    assert_type(all_records, Iterator[ExampleRecord])
 
     all_records_list = list(all_records)
     assert_type(all_records_list, list[ExampleRecord])

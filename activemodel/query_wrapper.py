@@ -1,8 +1,10 @@
 import contextlib
 import typing as t
+from collections.abc import Generator, Iterator
 from typing import overload
 
 import sqlmodel as sm
+from sqlalchemy import ScalarResult
 from sqlmodel.sql.expression import SelectOfScalar
 
 from activemodel.types.sqlalchemy_protocol import SQLAlchemyQueryMethods
@@ -49,7 +51,7 @@ class QueryWrapper[TModel: sm.SQLModel](SQLAlchemyQueryMethods[TModel]):
         return model_cls._run_after_load_hooks(instance)
 
     @contextlib.contextmanager
-    def _get_session(self):
+    def _get_session(self) -> Generator[sm.Session, None, None]:
         with get_session() as session:
             if not self._no_autoflush:
                 yield session
@@ -62,57 +64,60 @@ class QueryWrapper[TModel: sm.SQLModel](SQLAlchemyQueryMethods[TModel]):
         self._no_autoflush = True
         return self
 
-    def first(self):
+    def first(self) -> TModel | None:
         pk_attr = self._pk_attr()
         stmt = self.target.order_by(pk_attr.desc()).limit(1)
         with self._get_session() as session:
             result = session.exec(stmt).first()
             return self._run_after_load_hooks(result)
 
-    def last(self):
+    def last(self) -> TModel | None:
         pk_attr = self._pk_attr()
         stmt = self.target.order_by(pk_attr.asc()).limit(1)
         with self._get_session() as session:
             result = session.exec(stmt).first()
             return self._run_after_load_hooks(result)
 
-    def one(self):
+    def one(self) -> TModel:
         "requires exactly one result in the dataset"
         with self._get_session() as session:
             result = session.exec(self.target).one()
             return self._run_after_load_hooks(result)
 
-    def all(self):
+    def all(self) -> Iterator[TModel]:
         with self._get_session() as session:
             result = session.exec(self.target)
             for row in result:
                 yield self._run_after_load_hooks(row)
 
-    def count(self):
+    def count(self) -> int:
         """
         I did some basic tests
         """
         with self._get_session() as session:
-            return session.scalar(
-                sm.select(sm.func.count()).select_from(self.target.subquery())
+            return (
+                session.scalar(
+                    sm.select(sm.func.count()).select_from(self.target.subquery())
+                )
+                or 0
             )
 
     # TODO typing is broken here
     # TODO would be great to define a default return type if nothing is found
-    def scalar(self):
+    def scalar(self) -> TModel | None:
         """
         >>>
         """
         with self._get_session() as session:
             return session.scalar(self.target)
 
-    def exec(self):
+    def exec(self) -> ScalarResult[TModel]:
         with self._get_session() as session:
             return session.exec(self.target)
 
-    def delete(self):
+    def delete(self) -> None:
         with self._get_session() as session:
-            return session.delete(self.target)
+            session.delete(self.target)
 
     def exists(self) -> bool:
         """Return True if the current query yields at least one row.
@@ -127,32 +132,34 @@ class QueryWrapper[TModel: sm.SQLModel](SQLAlchemyQueryMethods[TModel]):
             result = session.scalar(exists_stmt)
             return bool(result)
 
-    def __getattr__(self, name):
-        """
-        This implements the magic that forwards function calls to sqlalchemy.
-        """
+    if not t.TYPE_CHECKING:
 
-        # TODO prefer methods defined in this class
+        def __getattr__(self, name: str):
+            """
+            This implements the magic that forwards function calls to sqlalchemy.
+            """
 
-        if not hasattr(self.target, name):
-            return super().__getattribute__(name)
+            # TODO prefer methods defined in this class
 
-        sqlalchemy_target = getattr(self.target, name)
+            if not hasattr(self.target, name):
+                return super().__getattribute__(name)
 
-        if callable(sqlalchemy_target):
+            sqlalchemy_target = getattr(self.target, name)
 
-            def wrapper(*args, **kwargs):
-                result = sqlalchemy_target(*args, **kwargs)
-                self.target = result  # type: ignore[assignment]
-                return self
+            if callable(sqlalchemy_target):
 
-            return wrapper
+                def wrapper(*args, **kwargs):
+                    result = sqlalchemy_target(*args, **kwargs)
+                    self.target = result  # type: ignore[assignment]
+                    return self
 
-        # If the attribute or method is not defined in this class,
-        # delegate the call to the `target` object
-        return getattr(self.target, name)
+                return wrapper
 
-    def sql(self):
+            # If the attribute or method is not defined in this class,
+            # delegate the call to the `target` object
+            return getattr(self.target, name)
+
+    def sql(self) -> str:
         """
         Output the raw SQL of the query for debugging
         """

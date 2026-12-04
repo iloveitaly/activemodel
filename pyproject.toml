@@ -47,6 +47,7 @@ dev = [
     "pytest-cov>=7.0.0",
     "covdefaults>=2.3.0",
     "factory-boy>=3.3.3",
+    "ty>=1.1.0",
 ]
 # Sphinx toolchain for local/CI docs builds — not a published package extra
 docs = [

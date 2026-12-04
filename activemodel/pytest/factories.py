@@ -9,9 +9,11 @@ import typing as t
 
 from polyfactory.factories.pydantic_factory import ModelFactory
 from polyfactory.field_meta import FieldMeta
+from sqlmodel import SQLModel
 from typeid import TypeID
 from whenever import Instant, PlainDateTime, ZonedDateTime
 
+from activemodel.base_model import BaseModel
 from activemodel.logger import logger
 from activemodel.session_manager import global_session
 
@@ -25,7 +27,7 @@ from activemodel.session_manager import global_session
 # BaseFactory.add_provider(TypeIDType, type_id_provider)
 
 
-class SQLModelFactory[T](ModelFactory[T]):
+class SQLModelFactory[T: SQLModel](ModelFactory[T]):
     """
     Base factory for SQLModel models:
 
@@ -50,7 +52,7 @@ class SQLModelFactory[T](ModelFactory[T]):
 
 
 # TODO we need to think through how to handle relationships and autogenerate them
-class ActiveModelFactory[T](SQLModelFactory[T]):
+class ActiveModelFactory[T: BaseModel](SQLModelFactory[T]):
     __is_base_factory__ = True
     __sqlalchemy_session__ = None
 
@@ -95,7 +97,7 @@ class ActiveModelFactory[T](SQLModelFactory[T]):
         return model
 
     @classmethod
-    def foreign_key_typeid(cls):
+    def foreign_key_typeid(cls) -> TypeID:
         """
         Return a random type id for the foreign key on this model.
 

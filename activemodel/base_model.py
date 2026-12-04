@@ -1,5 +1,6 @@
 import json
 import typing as t
+from collections.abc import Iterator
 from contextlib import nullcontext
 from uuid import UUID
 
@@ -149,13 +150,21 @@ class BaseModel(SQLModel):
             **field_options,
         )
 
+    @t.overload
     @classmethod
-    def select(cls, *args: t.Any):
+    def select(cls) -> QueryWrapper[t.Self]: ...
+
+    @t.overload
+    @classmethod
+    def select(cls, *args: t.Any) -> QueryWrapper[t.Any]: ...
+
+    @classmethod
+    def select(cls, *args: t.Any) -> QueryWrapper[t.Any]:
         "create a query wrapper to easily run sqlmodel queries on this model"
         return QueryWrapper(cls, *args)
 
     @classmethod
-    def where(cls, *args: t.Any):
+    def where(cls, *args: t.Any) -> QueryWrapper[t.Self]:
         "convenience method to avoid having to write .select().where() in order to add conditions"
         return cls.select().where(*args)
 
@@ -196,7 +205,7 @@ class BaseModel(SQLModel):
 
         return result
 
-    def delete(self):
+    def delete(self) -> bool:
         """Delete instance running delete hooks and optional around_delete context manager."""
 
         cm = self._get_around_context_manager("around_delete") or nullcontext()
@@ -215,7 +224,7 @@ class BaseModel(SQLModel):
 
         return True
 
-    def save(self):
+    def save(self) -> t.Self:
         """Persist instance running create/update hooks and optional around_save context manager."""
 
         is_new = self.is_new()
@@ -317,7 +326,7 @@ class BaseModel(SQLModel):
             )
         return t.cast(t.ContextManager, cm)
 
-    def refresh(self):
+    def refresh(self) -> t.Self:
         "Refreshes an object from the database"
 
         with get_session() as session:
@@ -338,7 +347,7 @@ class BaseModel(SQLModel):
     # TODO shouldn't this be handled by pydantic?
     # TODO where is this actually used? shoudl prob remove this
     # TODO should we even do this? Can we specify a better json rendering class?
-    def json(self, **kwargs):
+    def json(self, **kwargs: t.Any) -> str:
         return json.dumps(self.model_dump(), default=str, **kwargs)
 
     # TODO should move this to the wrapper
@@ -348,11 +357,11 @@ class BaseModel(SQLModel):
         Returns the number of records in the database.
         """
         with get_session() as session:
-            return session.scalar(sm.select(sm.func.count()).select_from(cls))
+            return session.scalar(sm.select(sm.func.count()).select_from(cls)) or 0
 
     # TODO got to be a better way to fwd these along...
     @classmethod
-    def first(cls):
+    def first(cls) -> t.Self | None:
         # TODO should use dynamic pk
         return cls.select().order_by(sa.desc(cls.id)).first()
 
@@ -389,7 +398,7 @@ class BaseModel(SQLModel):
         return {attr.key for attr in insp.attrs if attr.history.has_changes()}
 
     @classmethod
-    def find_or_create_by(cls, **kwargs):
+    def find_or_create_by(cls, **kwargs: t.Any) -> t.Self:
         """
         Find record or create it with the passed args if it doesn't exist.
         """
@@ -405,7 +414,7 @@ class BaseModel(SQLModel):
         return new_model
 
     @classmethod
-    def find_or_initialize_by(cls, **kwargs):
+    def find_or_initialize_by(cls, **kwargs: t.Any) -> t.Self:
         """
         Unfortunately, unlike ruby, python does not have a great lambda story. This makes writing convenience methods
         like this a bit more difficult.
@@ -449,7 +458,7 @@ class BaseModel(SQLModel):
     # TODO can we type the method signature a bit better?
     # def get(cls, *args: sa.BinaryExpression, **kwargs: t.Any):
     @classmethod
-    def get(cls, *args: t.Any, **kwargs: t.Any):
+    def get(cls, *args: t.Any, **kwargs: t.Any) -> t.Self | None:
         """
         Gets a single record (or None) from the database. Pass an PK ID or kwargs to filter by.
         """
@@ -470,7 +479,7 @@ class BaseModel(SQLModel):
             return cls._run_after_load_hooks(result)
 
     @classmethod
-    def one_or_none(cls, *args: t.Any, **kwargs: t.Any):
+    def one_or_none(cls, *args: t.Any, **kwargs: t.Any) -> t.Self | None:
         """
         Gets a single record from the database. Pass an PK ID or a kwarg to filter by.
         Returns None if no record is found. Throws an error if more than one record is found.
@@ -484,7 +493,7 @@ class BaseModel(SQLModel):
             return cls._run_after_load_hooks(result)
 
     @classmethod
-    def one(cls, *args: t.Any, **kwargs: t.Any):
+    def one(cls, *args: t.Any, **kwargs: t.Any) -> t.Self:
         """
         Gets a single record from the database. Pass an PK ID or a kwarg to filter by.
 
@@ -519,7 +528,7 @@ class BaseModel(SQLModel):
         return args, kwargs
 
     @classmethod
-    def all(cls):
+    def all(cls) -> Iterator[t.Self]:
         "get a generator for all records in the database"
         with get_session() as session:
             results = session.exec(sm.select(cls))
@@ -529,7 +538,7 @@ class BaseModel(SQLModel):
                 yield cls._run_after_load_hooks(result)
 
     @classmethod
-    def sample(cls):
+    def sample(cls) -> t.Self:
         """
         Pick a random record from the database. Raises if none exist.
 

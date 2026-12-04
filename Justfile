@@ -70,6 +70,10 @@ lint FILES=".":
         exit 1
     fi
 
+# Run ty typing regression checks
+ty-check:
+    uv run ty check tests/types/base_model_test.py tests/types/typing_checks.py
+
 # Automatically fix linting errors
 lint-fix:
     uv run ruff check . --fix

@@ -7,6 +7,8 @@ import contextlib
 import contextvars
 import json
 import typing as t
+from collections.abc import AsyncIterator, Generator
+from contextlib import AbstractContextManager
 
 from pydantic import BaseModel
 from sqlalchemy import Connection, Engine, inspect
@@ -91,13 +93,13 @@ class SessionManager:
 
         return self._engine
 
-    def get_session(self):
+    def get_session(self) -> AbstractContextManager[Session]:
         "get a new database session, respecting any globally set sessions"
 
         if gsession := _session_context.get():
 
             @contextlib.contextmanager
-            def _reuse_session():
+            def _reuse_session() -> Generator[Session, None, None]:
                 yield gsession
 
             return _reuse_session()
@@ -110,7 +112,9 @@ class SessionManager:
 
 
 # TODO would be great one day to type engine_options as the SQLAlchemy EngineOptions
-def init(database_url: str, *, engine_options: dict[str, t.Any] | None = None):
+def init(
+    database_url: str, *, engine_options: dict[str, t.Any] | None = None
+) -> SessionManager:
     "configure activemodel to connect to a specific database"
     return SessionManager.get_instance(database_url, engine_options=engine_options)
 
@@ -123,12 +127,12 @@ def table_exists(model: type[SQLModel]) -> bool:
     return inspect(engine).has_table(model.__tablename__)
 
 
-def get_engine():
+def get_engine() -> Engine:
     "alias to get the database engine without importing SessionManager"
     return SessionManager.get_instance().get_engine()
 
 
-def get_session():
+def get_session() -> AbstractContextManager[Session]:
     "alias to get a database session without importing SessionManager"
     return SessionManager.get_instance().get_session()
 
@@ -147,7 +151,7 @@ a place to persist a session to use globally across the application.
 
 
 @contextlib.contextmanager
-def global_session(session: Session | None = None):
+def global_session(session: Session | None = None) -> Generator[Session, None, None]:
     """
     Generate a session and share it across all activemodel calls.
 
@@ -181,13 +185,15 @@ def global_session(session: Session | None = None):
         )
 
     @contextlib.contextmanager
-    def manage_existing_session():
+    def manage_existing_session(
+        existing_session: Session,
+    ) -> Generator[Session, None, None]:
         "if an existing session already exists, use it without triggering another __enter__"
-        yield session
+        yield existing_session
 
     # Use provided session or create a new one
     session_context = (
-        manage_existing_session()
+        manage_existing_session(session)
         if session is not None
         else SessionManager.get_instance().get_session()
     )
@@ -201,7 +207,7 @@ def global_session(session: Session | None = None):
             _session_context.reset(token)
 
 
-async def aglobal_session():
+async def aglobal_session() -> AsyncIterator[None]:
     """
     Use this as a fastapi dependency to get a session that is shared across the request:
 

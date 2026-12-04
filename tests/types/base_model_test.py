@@ -1,4 +1,5 @@
-from typing import Any, Generator, Literal, assert_type
+from collections.abc import Iterator
+from typing import assert_type
 
 import sqlalchemy as sa
 from typeid import TypeID
@@ -28,7 +29,7 @@ def test_classmethod_return_types_are_model_specific(create_and_wipe_database):
     assert_type(ExampleWithId.one_or_none(example.id), ExampleWithId | None)
     assert_type(ExampleWithId.one(example.id), ExampleWithId)
     assert_type(example.refresh(), ExampleWithId)
-    assert_type(example.delete(), Literal[True])
+    assert_type(example.delete(), bool)
 
     assert_type(
         UpsertTestModel.upsert(
@@ -41,6 +42,6 @@ def test_classmethod_return_types_are_model_specific(create_and_wipe_database):
     assert_type(ExampleRecord.first(), ExampleRecord | None)
     assert_type(ExampleRecord.find_or_create_by(something="typed"), ExampleRecord)
     assert_type(ExampleRecord.find_or_initialize_by(something="typed"), ExampleRecord)
-    assert_type(ExampleRecord.all(), Generator[ExampleRecord, Any, None])
+    assert_type(ExampleRecord.all(), Iterator[ExampleRecord])
     assert_type(list(ExampleRecord.all()), list[ExampleRecord])
     assert_type(ExampleRecord.sample(), ExampleRecord)
