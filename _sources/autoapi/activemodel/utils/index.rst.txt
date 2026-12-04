@@ -32,12 +32,12 @@ Module Contents
    convert a query into SQL, helpful for debugging sqlalchemy/sqlmodel queries
 
 
-.. py:function:: raw_sql_exec(raw_query: str)
+.. py:function:: raw_sql_exec(raw_query: str) -> None
 
    https://github.com/tiangolo/sqlmodel/discussions/772
 
 
-.. py:function:: hash_function_code(func)
+.. py:function:: hash_function_code(func: collections.abc.Callable[..., Any]) -> str
 
    get sha of a function to easily assert that it hasn't changed
 

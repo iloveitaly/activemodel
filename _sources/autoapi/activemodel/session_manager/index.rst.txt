@@ -51,13 +51,13 @@ Module Contents
    .. py:method:: get_engine() -> sqlalchemy.Engine
 
 
-   .. py:method:: get_session()
+   .. py:method:: get_session() -> contextlib.AbstractContextManager[sqlmodel.Session]
 
       get a new database session, respecting any globally set sessions
 
 
 
-.. py:function:: init(database_url: str, *, engine_options: dict[str, Any] | None = None)
+.. py:function:: init(database_url: str, *, engine_options: dict[str, Any] | None = None) -> SessionManager
 
    configure activemodel to connect to a specific database
 
@@ -67,17 +67,17 @@ Module Contents
    Check if the table for the given model exists in the database.
 
 
-.. py:function:: get_engine()
+.. py:function:: get_engine() -> sqlalchemy.Engine
 
    alias to get the database engine without importing SessionManager
 
 
-.. py:function:: get_session()
+.. py:function:: get_session() -> contextlib.AbstractContextManager[sqlmodel.Session]
 
    alias to get a database session without importing SessionManager
 
 
-.. py:function:: global_session(session: sqlmodel.Session | None = None)
+.. py:function:: global_session(session: sqlmodel.Session | None = None) -> collections.abc.Generator[sqlmodel.Session, None, None]
 
    Generate a session and share it across all activemodel calls.
 
@@ -99,7 +99,7 @@ Module Contents
        session: Use an existing session instead of creating a new one
 
 
-.. py:function:: aglobal_session()
+.. py:function:: aglobal_session() -> collections.abc.AsyncIterator[None]
    :async:
 
 

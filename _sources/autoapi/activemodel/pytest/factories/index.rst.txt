@@ -24,7 +24,7 @@ Classes
 Module Contents
 ---------------
 
-.. py:class:: SQLModelFactory[T]
+.. py:class:: SQLModelFactory[T: sqlmodel.SQLModel]
 
    Bases: :py:obj:`polyfactory.factories.pydantic_factory.ModelFactory`\ [\ :py:obj:`T`\ ]
 
@@ -50,7 +50,7 @@ Module Contents
 
 
 
-.. py:class:: ActiveModelFactory[T]
+.. py:class:: ActiveModelFactory[T: activemodel.base_model.BaseModel]
 
    Bases: :py:obj:`SQLModelFactory`\ [\ :py:obj:`T`\ ]
 
@@ -90,7 +90,7 @@ Module Contents
 
 
 
-   .. py:method:: foreign_key_typeid()
+   .. py:method:: foreign_key_typeid() -> typeid.TypeID
       :classmethod:
 
 

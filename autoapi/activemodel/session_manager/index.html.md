@@ -10,13 +10,13 @@ database environment when testing.
 
 ## Functions
 
-| [`init`](#activemodel.session_manager.init)(database_url, \*[, engine_options])   | configure activemodel to connect to a specific database                              |
-|---------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------|
-| [`table_exists`](#activemodel.session_manager.table_exists)(model) → bool                 | Check if the table for the given model exists in the database.                       |
-| [`get_engine`](#activemodel.session_manager.get_engine)()                               | alias to get the database engine without importing SessionManager                    |
-| [`get_session`](#activemodel.session_manager.get_session)()                              | alias to get a database session without importing SessionManager                     |
-| [`global_session`](#activemodel.session_manager.global_session)([session])                  | Generate a session and share it across all activemodel calls.                        |
-| [`aglobal_session`](#activemodel.session_manager.aglobal_session)()                          | Use this as a fastapi dependency to get a session that is shared across the request: |
+| [`init`](#activemodel.session_manager.init)(database_url, \*[, engine_options]) → SessionManager                           | configure activemodel to connect to a specific database                              |
+|--------------------------------------------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------|
+| [`table_exists`](#activemodel.session_manager.table_exists)(model) → bool                                                          | Check if the table for the given model exists in the database.                       |
+| [`get_engine`](#activemodel.session_manager.get_engine)() → sqlalchemy.Engine                                                    | alias to get the database engine without importing SessionManager                    |
+| [`get_session`](#activemodel.session_manager.get_session)() → contextlib.AbstractContextManager[sqlmodel.Session]                 | alias to get a database session without importing SessionManager                     |
+| [`global_session`](#activemodel.session_manager.global_session)([session]) → collections.abc.Generator[sqlmodel.Session, None, None] | Generate a session and share it across all activemodel calls.                        |
+| [`aglobal_session`](#activemodel.session_manager.aglobal_session)() → collections.abc.AsyncIterator[None]                             | Use this as a fastapi dependency to get a session that is shared across the request: |
 
 ## Module Contents
 
@@ -30,11 +30,11 @@ optionally specify a specific session connection to use for all get_session() ca
 
 #### get_engine() → sqlalchemy.Engine
 
-#### get_session()
+#### get_session() → [contextlib.AbstractContextManager](https://docs.python.org/3/library/contextlib.html#contextlib.AbstractContextManager)[sqlmodel.Session]
 
 get a new database session, respecting any globally set sessions
 
-### activemodel.session_manager.init(database_url: [str](https://docs.python.org/3/builtins/stdtypes.html#str), , engine_options: [dict](https://docs.python.org/3/builtins/stdtypes.html#dict)[[str](https://docs.python.org/3/builtins/stdtypes.html#str), Any] | [None](https://docs.python.org/3/builtins/constants.html#None) = None)
+### activemodel.session_manager.init(database_url: [str](https://docs.python.org/3/builtins/stdtypes.html#str), , engine_options: [dict](https://docs.python.org/3/builtins/stdtypes.html#dict)[[str](https://docs.python.org/3/builtins/stdtypes.html#str), Any] | [None](https://docs.python.org/3/builtins/constants.html#None) = None) → [SessionManager](#activemodel.session_manager.SessionManager)
 
 configure activemodel to connect to a specific database
 
@@ -42,15 +42,15 @@ configure activemodel to connect to a specific database
 
 Check if the table for the given model exists in the database.
 
-### activemodel.session_manager.get_engine()
+### activemodel.session_manager.get_engine() → sqlalchemy.Engine
 
 alias to get the database engine without importing SessionManager
 
-### activemodel.session_manager.get_session()
+### activemodel.session_manager.get_session() → [contextlib.AbstractContextManager](https://docs.python.org/3/library/contextlib.html#contextlib.AbstractContextManager)[sqlmodel.Session]
 
 alias to get a database session without importing SessionManager
 
-### activemodel.session_manager.global_session(session: sqlmodel.Session | [None](https://docs.python.org/3/builtins/constants.html#None) = None)
+### activemodel.session_manager.global_session(session: sqlmodel.Session | [None](https://docs.python.org/3/builtins/constants.html#None) = None) → [collections.abc.Generator](https://docs.python.org/3/library/collections.abc.html#collections.abc.Generator)[sqlmodel.Session, [None](https://docs.python.org/3/builtins/constants.html#None), [None](https://docs.python.org/3/builtins/constants.html#None)]
 
 Generate a session and share it across all activemodel calls.
 
@@ -71,7 +71,7 @@ In complex testing code, you’ll need to be careful here. For example:
 Args:
 : session: Use an existing session instead of creating a new one
 
-### *async* activemodel.session_manager.aglobal_session()
+### *async* activemodel.session_manager.aglobal_session() → [collections.abc.AsyncIterator](https://docs.python.org/3/library/collections.abc.html#collections.abc.AsyncIterator)[[None](https://docs.python.org/3/builtins/constants.html#None)]
 
 Use this as a fastapi dependency to get a session that is shared across the request:
 

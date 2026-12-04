@@ -17,29 +17,29 @@ Make it easy to run queries on a model.
 
 #### no_autoflush() → Self
 
-#### first()
+#### first() → TModel | [None](https://docs.python.org/3/builtins/constants.html#None)
 
-#### last()
+#### last() → TModel | [None](https://docs.python.org/3/builtins/constants.html#None)
 
-#### one()
+#### one() → TModel
 
 requires exactly one result in the dataset
 
-#### all()
+#### all() → [collections.abc.Iterator](https://docs.python.org/3/library/collections.abc.html#collections.abc.Iterator)[TModel]
 
-#### count()
+#### count() → [int](https://docs.python.org/3/builtins/functions.html#int)
 
 I did some basic tests
 
-#### scalar()
+#### scalar() → TModel | [None](https://docs.python.org/3/builtins/constants.html#None)
 
 ```pycon
 >>>
 ```
 
-#### exec()
+#### exec() → sqlalchemy.ScalarResult[TModel]
 
-#### delete()
+#### delete() → [None](https://docs.python.org/3/builtins/constants.html#None)
 
 #### exists() → [bool](https://docs.python.org/3/builtins/functions.html#bool)
 
@@ -50,7 +50,7 @@ the current target for efficiency. Keeps the original target intact.
 
 SQLAlchemy exists works differently and does not return a simple boolean.
 
-#### sql()
+#### sql() → [str](https://docs.python.org/3/builtins/stdtypes.html#str)
 
 Output the raw SQL of the query for debugging
 

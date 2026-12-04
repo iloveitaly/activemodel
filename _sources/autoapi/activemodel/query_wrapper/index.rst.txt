@@ -30,37 +30,37 @@ Module Contents
    .. py:method:: no_autoflush() -> Self
 
 
-   .. py:method:: first()
+   .. py:method:: first() -> TModel | None
 
 
-   .. py:method:: last()
+   .. py:method:: last() -> TModel | None
 
 
-   .. py:method:: one()
+   .. py:method:: one() -> TModel
 
       requires exactly one result in the dataset
 
 
 
-   .. py:method:: all()
+   .. py:method:: all() -> collections.abc.Iterator[TModel]
 
 
-   .. py:method:: count()
+   .. py:method:: count() -> int
 
       I did some basic tests
 
 
 
-   .. py:method:: scalar()
+   .. py:method:: scalar() -> TModel | None
 
       >>>
 
 
 
-   .. py:method:: exec()
+   .. py:method:: exec() -> sqlalchemy.ScalarResult[TModel]
 
 
-   .. py:method:: delete()
+   .. py:method:: delete() -> None
 
 
    .. py:method:: exists() -> bool
@@ -74,7 +74,7 @@ Module Contents
 
 
 
-   .. py:method:: sql()
+   .. py:method:: sql() -> str
 
       Output the raw SQL of the query for debugging
 

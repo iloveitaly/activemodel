@@ -63,7 +63,7 @@ and detached, leading to a DetachedInstanceError when accessing it later.
 
 To avoid this, return model.refresh() at the end of your implementation.
 
-#### *classmethod* foreign_key_typeid()
+#### *classmethod* foreign_key_typeid() → typeid.TypeID
 
 Return a random type id for the foreign key on this model.
 

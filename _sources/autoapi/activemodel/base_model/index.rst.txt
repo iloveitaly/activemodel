@@ -80,7 +80,8 @@ Module Contents
 
 
 
-   .. py:method:: select(*args: Any)
+   .. py:method:: select() -> activemodel.query_wrapper.QueryWrapper[Self]
+                  select(*args: Any) -> activemodel.query_wrapper.QueryWrapper[Any]
       :classmethod:
 
 
@@ -88,7 +89,7 @@ Module Contents
 
 
 
-   .. py:method:: where(*args: Any)
+   .. py:method:: where(*args: Any) -> activemodel.query_wrapper.QueryWrapper[Self]
       :classmethod:
 
 
@@ -113,25 +114,25 @@ Module Contents
 
 
 
-   .. py:method:: delete()
+   .. py:method:: delete() -> bool
 
       Delete instance running delete hooks and optional around_delete context manager.
 
 
 
-   .. py:method:: save()
+   .. py:method:: save() -> Self
 
       Persist instance running create/update hooks and optional around_save context manager.
 
 
 
-   .. py:method:: refresh()
+   .. py:method:: refresh() -> Self
 
       Refreshes an object from the database
 
 
 
-   .. py:method:: json(**kwargs)
+   .. py:method:: json(**kwargs: Any) -> str
 
 
    .. py:method:: count() -> int
@@ -142,7 +143,7 @@ Module Contents
 
 
 
-   .. py:method:: first()
+   .. py:method:: first() -> Self | None
       :classmethod:
 
 
@@ -164,7 +165,7 @@ Module Contents
 
 
 
-   .. py:method:: find_or_create_by(**kwargs)
+   .. py:method:: find_or_create_by(**kwargs: Any) -> Self
       :classmethod:
 
 
@@ -172,7 +173,7 @@ Module Contents
 
 
 
-   .. py:method:: find_or_initialize_by(**kwargs)
+   .. py:method:: find_or_initialize_by(**kwargs: Any) -> Self
       :classmethod:
 
 
@@ -191,7 +192,7 @@ Module Contents
 
 
 
-   .. py:method:: get(*args: Any, **kwargs: Any)
+   .. py:method:: get(*args: Any, **kwargs: Any) -> Self | None
       :classmethod:
 
 
@@ -199,7 +200,7 @@ Module Contents
 
 
 
-   .. py:method:: one_or_none(*args: Any, **kwargs: Any)
+   .. py:method:: one_or_none(*args: Any, **kwargs: Any) -> Self | None
       :classmethod:
 
 
@@ -208,7 +209,7 @@ Module Contents
 
 
 
-   .. py:method:: one(*args: Any, **kwargs: Any)
+   .. py:method:: one(*args: Any, **kwargs: Any) -> Self
       :classmethod:
 
 
@@ -220,7 +221,7 @@ Module Contents
 
 
 
-   .. py:method:: all()
+   .. py:method:: all() -> collections.abc.Iterator[Self]
       :classmethod:
 
 
@@ -228,7 +229,7 @@ Module Contents
 
 
 
-   .. py:method:: sample()
+   .. py:method:: sample() -> Self
       :classmethod:
 
 

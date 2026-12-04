@@ -169,11 +169,13 @@ Helps quickly build a many-to-one or one-to-one relationship.
 >>> other_model = Relationship()
 ```
 
-#### *classmethod* select(\*args: Any)
+#### *classmethod* select() → [activemodel.query_wrapper.QueryWrapper](autoapi/activemodel/query_wrapper/index.html.md#activemodel.query_wrapper.QueryWrapper)[Self]
+
+#### *classmethod* select(\*args: Any) → [activemodel.query_wrapper.QueryWrapper](autoapi/activemodel/query_wrapper/index.html.md#activemodel.query_wrapper.QueryWrapper)[Any]
 
 create a query wrapper to easily run sqlmodel queries on this model
 
-#### *classmethod* where(\*args: Any)
+#### *classmethod* where(\*args: Any) → [activemodel.query_wrapper.QueryWrapper](autoapi/activemodel/query_wrapper/index.html.md#activemodel.query_wrapper.QueryWrapper)[Self]
 
 convenience method to avoid having to write .select().where() in order to add conditions
 
@@ -190,25 +192,25 @@ It uses SQLAlchemy’s on_conflict_do_update and does not yet support MySQL. Som
 
 The set_ parameter (e.g., set_=dict(value=123)) then dictates what gets updated on conflict, overriding matching fields in values if specified.
 
-#### delete()
+#### delete() → [bool](https://docs.python.org/3/builtins/functions.html#bool)
 
 Delete instance running delete hooks and optional around_delete context manager.
 
-#### save()
+#### save() → Self
 
 Persist instance running create/update hooks and optional around_save context manager.
 
-#### refresh()
+#### refresh() → Self
 
 Refreshes an object from the database
 
-#### json(\*\*kwargs)
+#### json(\*\*kwargs: Any) → [str](https://docs.python.org/3/builtins/stdtypes.html#str)
 
 #### *classmethod* count() → [int](https://docs.python.org/3/builtins/functions.html#int)
 
 Returns the number of records in the database.
 
-#### *classmethod* first()
+#### *classmethod* first() → Self | [None](https://docs.python.org/3/builtins/constants.html#None)
 
 #### is_new() → [bool](https://docs.python.org/3/builtins/functions.html#bool)
 
@@ -222,11 +224,11 @@ Will throw an error if an invalid field is passed.
 
 set of fields that are modified
 
-#### *classmethod* find_or_create_by(\*\*kwargs)
+#### *classmethod* find_or_create_by(\*\*kwargs: Any) → Self
 
 Find record or create it with the passed args if it doesn’t exist.
 
-#### *classmethod* find_or_initialize_by(\*\*kwargs)
+#### *classmethod* find_or_initialize_by(\*\*kwargs: Any) → Self
 
 Unfortunately, unlike ruby, python does not have a great lambda story. This makes writing convenience methods
 like this a bit more difficult.
@@ -239,16 +241,16 @@ Returns the primary key column of the model by inspecting SQLAlchemy field infor
 >>> ExampleModel.primary_key_field().name
 ```
 
-#### *classmethod* get(\*args: Any, \*\*kwargs: Any)
+#### *classmethod* get(\*args: Any, \*\*kwargs: Any) → Self | [None](https://docs.python.org/3/builtins/constants.html#None)
 
 Gets a single record (or None) from the database. Pass an PK ID or kwargs to filter by.
 
-#### *classmethod* one_or_none(\*args: Any, \*\*kwargs: Any)
+#### *classmethod* one_or_none(\*args: Any, \*\*kwargs: Any) → Self | [None](https://docs.python.org/3/builtins/constants.html#None)
 
 Gets a single record from the database. Pass an PK ID or a kwarg to filter by.
 Returns None if no record is found. Throws an error if more than one record is found.
 
-#### *classmethod* one(\*args: Any, \*\*kwargs: Any)
+#### *classmethod* one(\*args: Any, \*\*kwargs: Any) → Self
 
 Gets a single record from the database. Pass an PK ID or a kwarg to filter by.
 
@@ -256,11 +258,11 @@ Raises:
 : sqlalchemy.exc.NoResultFound: If no record is found.
   sqlalchemy.exc.MultipleResultsFound: If more than one record is found.
 
-#### *classmethod* all()
+#### *classmethod* all() → [collections.abc.Iterator](https://docs.python.org/3/library/collections.abc.html#collections.abc.Iterator)[Self]
 
 get a generator for all records in the database
 
-#### *classmethod* sample()
+#### *classmethod* sample() → Self
 
 Pick a random record from the database. Raises if none exist.
 
@@ -663,7 +665,7 @@ and detached, leading to a DetachedInstanceError when accessing it later.
 
 To avoid this, return model.refresh() at the end of your implementation.
 
-#### *classmethod* foreign_key_typeid()
+#### *classmethod* foreign_key_typeid() → typeid.TypeID
 
 Return a random type id for the foreign key on this model.
 
@@ -930,29 +932,29 @@ Make it easy to run queries on a model.
 
 #### no_autoflush() → Self
 
-#### first()
+#### first() → TModel | [None](https://docs.python.org/3/builtins/constants.html#None)
 
-#### last()
+#### last() → TModel | [None](https://docs.python.org/3/builtins/constants.html#None)
 
-#### one()
+#### one() → TModel
 
 requires exactly one result in the dataset
 
-#### all()
+#### all() → [collections.abc.Iterator](https://docs.python.org/3/library/collections.abc.html#collections.abc.Iterator)[TModel]
 
-#### count()
+#### count() → [int](https://docs.python.org/3/builtins/functions.html#int)
 
 I did some basic tests
 
-#### scalar()
+#### scalar() → TModel | [None](https://docs.python.org/3/builtins/constants.html#None)
 
 ```pycon
 >>>
 ```
 
-#### exec()
+#### exec() → sqlalchemy.ScalarResult[TModel]
 
-#### delete()
+#### delete() → [None](https://docs.python.org/3/builtins/constants.html#None)
 
 #### exists() → [bool](https://docs.python.org/3/builtins/functions.html#bool)
 
@@ -963,7 +965,7 @@ the current target for efficiency. Keeps the original target intact.
 
 SQLAlchemy exists works differently and does not return a simple boolean.
 
-#### sql()
+#### sql() → [str](https://docs.python.org/3/builtins/stdtypes.html#str)
 
 Output the raw SQL of the query for debugging
 
@@ -1002,13 +1004,13 @@ database environment when testing.
 
 ## Functions
 
-| [`init`](autoapi/activemodel/session_manager/index.html.md#activemodel.session_manager.init)(database_url, \*[, engine_options])   | configure activemodel to connect to a specific database                              |
-|---------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------|
-| [`table_exists`](autoapi/activemodel/session_manager/index.html.md#activemodel.session_manager.table_exists)(model) → bool                 | Check if the table for the given model exists in the database.                       |
-| [`get_engine`](autoapi/activemodel/session_manager/index.html.md#activemodel.session_manager.get_engine)()                               | alias to get the database engine without importing SessionManager                    |
-| [`get_session`](autoapi/activemodel/session_manager/index.html.md#activemodel.session_manager.get_session)()                              | alias to get a database session without importing SessionManager                     |
-| [`global_session`](autoapi/activemodel/session_manager/index.html.md#activemodel.session_manager.global_session)([session])                  | Generate a session and share it across all activemodel calls.                        |
-| [`aglobal_session`](autoapi/activemodel/session_manager/index.html.md#activemodel.session_manager.aglobal_session)()                          | Use this as a fastapi dependency to get a session that is shared across the request: |
+| [`init`](autoapi/activemodel/session_manager/index.html.md#activemodel.session_manager.init)(database_url, \*[, engine_options]) → SessionManager                           | configure activemodel to connect to a specific database                              |
+|--------------------------------------------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------|
+| [`table_exists`](autoapi/activemodel/session_manager/index.html.md#activemodel.session_manager.table_exists)(model) → bool                                                          | Check if the table for the given model exists in the database.                       |
+| [`get_engine`](autoapi/activemodel/session_manager/index.html.md#activemodel.session_manager.get_engine)() → sqlalchemy.Engine                                                    | alias to get the database engine without importing SessionManager                    |
+| [`get_session`](autoapi/activemodel/session_manager/index.html.md#activemodel.session_manager.get_session)() → contextlib.AbstractContextManager[sqlmodel.Session]                 | alias to get a database session without importing SessionManager                     |
+| [`global_session`](autoapi/activemodel/session_manager/index.html.md#activemodel.session_manager.global_session)([session]) → collections.abc.Generator[sqlmodel.Session, None, None] | Generate a session and share it across all activemodel calls.                        |
+| [`aglobal_session`](autoapi/activemodel/session_manager/index.html.md#activemodel.session_manager.aglobal_session)() → collections.abc.AsyncIterator[None]                             | Use this as a fastapi dependency to get a session that is shared across the request: |
 
 ## Module Contents
 
@@ -1022,11 +1024,11 @@ optionally specify a specific session connection to use for all get_session() ca
 
 #### get_engine() → sqlalchemy.Engine
 
-#### get_session()
+#### get_session() → [contextlib.AbstractContextManager](https://docs.python.org/3/library/contextlib.html#contextlib.AbstractContextManager)[sqlmodel.Session]
 
 get a new database session, respecting any globally set sessions
 
-### activemodel.session_manager.init(database_url: [str](https://docs.python.org/3/builtins/stdtypes.html#str), , engine_options: [dict](https://docs.python.org/3/builtins/stdtypes.html#dict)[[str](https://docs.python.org/3/builtins/stdtypes.html#str), Any] | [None](https://docs.python.org/3/builtins/constants.html#None) = None)
+### activemodel.session_manager.init(database_url: [str](https://docs.python.org/3/builtins/stdtypes.html#str), , engine_options: [dict](https://docs.python.org/3/builtins/stdtypes.html#dict)[[str](https://docs.python.org/3/builtins/stdtypes.html#str), Any] | [None](https://docs.python.org/3/builtins/constants.html#None) = None) → [SessionManager](autoapi/activemodel/session_manager/index.html.md#activemodel.session_manager.SessionManager)
 
 configure activemodel to connect to a specific database
 
@@ -1034,15 +1036,15 @@ configure activemodel to connect to a specific database
 
 Check if the table for the given model exists in the database.
 
-### activemodel.session_manager.get_engine()
+### activemodel.session_manager.get_engine() → sqlalchemy.Engine
 
 alias to get the database engine without importing SessionManager
 
-### activemodel.session_manager.get_session()
+### activemodel.session_manager.get_session() → [contextlib.AbstractContextManager](https://docs.python.org/3/library/contextlib.html#contextlib.AbstractContextManager)[sqlmodel.Session]
 
 alias to get a database session without importing SessionManager
 
-### activemodel.session_manager.global_session(session: sqlmodel.Session | [None](https://docs.python.org/3/builtins/constants.html#None) = None)
+### activemodel.session_manager.global_session(session: sqlmodel.Session | [None](https://docs.python.org/3/builtins/constants.html#None) = None) → [collections.abc.Generator](https://docs.python.org/3/library/collections.abc.html#collections.abc.Generator)[sqlmodel.Session, [None](https://docs.python.org/3/builtins/constants.html#None), [None](https://docs.python.org/3/builtins/constants.html#None)]
 
 Generate a session and share it across all activemodel calls.
 
@@ -1063,7 +1065,7 @@ In complex testing code, you’ll need to be careful here. For example:
 Args:
 : session: Use an existing session instead of creating a new one
 
-### *async* activemodel.session_manager.aglobal_session()
+### *async* activemodel.session_manager.aglobal_session() → [collections.abc.AsyncIterator](https://docs.python.org/3/library/collections.abc.html#collections.abc.AsyncIterator)[[None](https://docs.python.org/3/builtins/constants.html#None)]
 
 Use this as a fastapi dependency to get a session that is shared across the request:
 
@@ -2501,8 +2503,8 @@ behavior, such as transforming or deserializing data.
 | [`to_snake_case`](autoapi/activemodel/utils/index.html.md#activemodel.utils.to_snake_case)(name) → str           | Converts a PascalCase or camelCase string to snake_case.                                                     |
 |--------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------|
 | [`compile_sql`](autoapi/activemodel/utils/index.html.md#activemodel.utils.compile_sql)(target) → str           | convert a query into SQL, helpful for debugging sqlalchemy/sqlmodel queries                                  |
-| [`raw_sql_exec`](autoapi/activemodel/utils/index.html.md#activemodel.utils.raw_sql_exec)(raw_query)             | [https://github.com/tiangolo/sqlmodel/discussions/772](https://github.com/tiangolo/sqlmodel/discussions/772) |
-| [`hash_function_code`](autoapi/activemodel/utils/index.html.md#activemodel.utils.hash_function_code)(func)            | get sha of a function to easily assert that it hasn't changed                                                |
+| [`raw_sql_exec`](autoapi/activemodel/utils/index.html.md#activemodel.utils.raw_sql_exec)(raw_query) → None      | [https://github.com/tiangolo/sqlmodel/discussions/772](https://github.com/tiangolo/sqlmodel/discussions/772) |
+| [`hash_function_code`](autoapi/activemodel/utils/index.html.md#activemodel.utils.hash_function_code)(func) → str      | get sha of a function to easily assert that it hasn't changed                                                |
 | [`is_database_empty`](autoapi/activemodel/utils/index.html.md#activemodel.utils.is_database_empty)([exclude]) → bool | Check if any table in the database has records using Model.count().                                          |
 
 ## Module Contents
@@ -2518,11 +2520,11 @@ Source: [https://stackoverflow.com/questions/1175208/elegant-python-function-to-
 
 convert a query into SQL, helpful for debugging sqlalchemy/sqlmodel queries
 
-### activemodel.utils.raw_sql_exec(raw_query: [str](https://docs.python.org/3/builtins/stdtypes.html#str))
+### activemodel.utils.raw_sql_exec(raw_query: [str](https://docs.python.org/3/builtins/stdtypes.html#str)) → [None](https://docs.python.org/3/builtins/constants.html#None)
 
 [https://github.com/tiangolo/sqlmodel/discussions/772](https://github.com/tiangolo/sqlmodel/discussions/772)
 
-### activemodel.utils.hash_function_code(func)
+### activemodel.utils.hash_function_code(func: [collections.abc.Callable](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)[..., Any]) → [str](https://docs.python.org/3/builtins/stdtypes.html#str)
 
 get sha of a function to easily assert that it hasn’t changed
 

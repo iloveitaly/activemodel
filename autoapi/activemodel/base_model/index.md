@@ -64,11 +64,13 @@ Helps quickly build a many-to-one or one-to-one relationship.
 >>> other_model = Relationship()
 ```
 
-#### *classmethod* select(\*args: Any)
+#### *classmethod* select() → [activemodel.query_wrapper.QueryWrapper](../query_wrapper/index.md#activemodel.query_wrapper.QueryWrapper)[Self]
+
+#### *classmethod* select(\*args: Any) → [activemodel.query_wrapper.QueryWrapper](../query_wrapper/index.md#activemodel.query_wrapper.QueryWrapper)[Any]
 
 create a query wrapper to easily run sqlmodel queries on this model
 
-#### *classmethod* where(\*args: Any)
+#### *classmethod* where(\*args: Any) → [activemodel.query_wrapper.QueryWrapper](../query_wrapper/index.md#activemodel.query_wrapper.QueryWrapper)[Self]
 
 convenience method to avoid having to write .select().where() in order to add conditions
 
@@ -85,25 +87,25 @@ It uses SQLAlchemy’s on_conflict_do_update and does not yet support MySQL. Som
 
 The set_ parameter (e.g., set_=dict(value=123)) then dictates what gets updated on conflict, overriding matching fields in values if specified.
 
-#### delete()
+#### delete() → [bool](https://docs.python.org/3/builtins/functions.html#bool)
 
 Delete instance running delete hooks and optional around_delete context manager.
 
-#### save()
+#### save() → Self
 
 Persist instance running create/update hooks and optional around_save context manager.
 
-#### refresh()
+#### refresh() → Self
 
 Refreshes an object from the database
 
-#### json(\*\*kwargs)
+#### json(\*\*kwargs: Any) → [str](https://docs.python.org/3/builtins/stdtypes.html#str)
 
 #### *classmethod* count() → [int](https://docs.python.org/3/builtins/functions.html#int)
 
 Returns the number of records in the database.
 
-#### *classmethod* first()
+#### *classmethod* first() → Self | [None](https://docs.python.org/3/builtins/constants.html#None)
 
 #### is_new() → [bool](https://docs.python.org/3/builtins/functions.html#bool)
 
@@ -117,11 +119,11 @@ Will throw an error if an invalid field is passed.
 
 set of fields that are modified
 
-#### *classmethod* find_or_create_by(\*\*kwargs)
+#### *classmethod* find_or_create_by(\*\*kwargs: Any) → Self
 
 Find record or create it with the passed args if it doesn’t exist.
 
-#### *classmethod* find_or_initialize_by(\*\*kwargs)
+#### *classmethod* find_or_initialize_by(\*\*kwargs: Any) → Self
 
 Unfortunately, unlike ruby, python does not have a great lambda story. This makes writing convenience methods
 like this a bit more difficult.
@@ -134,16 +136,16 @@ Returns the primary key column of the model by inspecting SQLAlchemy field infor
 >>> ExampleModel.primary_key_field().name
 ```
 
-#### *classmethod* get(\*args: Any, \*\*kwargs: Any)
+#### *classmethod* get(\*args: Any, \*\*kwargs: Any) → Self | [None](https://docs.python.org/3/builtins/constants.html#None)
 
 Gets a single record (or None) from the database. Pass an PK ID or kwargs to filter by.
 
-#### *classmethod* one_or_none(\*args: Any, \*\*kwargs: Any)
+#### *classmethod* one_or_none(\*args: Any, \*\*kwargs: Any) → Self | [None](https://docs.python.org/3/builtins/constants.html#None)
 
 Gets a single record from the database. Pass an PK ID or a kwarg to filter by.
 Returns None if no record is found. Throws an error if more than one record is found.
 
-#### *classmethod* one(\*args: Any, \*\*kwargs: Any)
+#### *classmethod* one(\*args: Any, \*\*kwargs: Any) → Self
 
 Gets a single record from the database. Pass an PK ID or a kwarg to filter by.
 
@@ -151,11 +153,11 @@ Raises:
 : sqlalchemy.exc.NoResultFound: If no record is found.
   sqlalchemy.exc.MultipleResultsFound: If more than one record is found.
 
-#### *classmethod* all()
+#### *classmethod* all() → [collections.abc.Iterator](https://docs.python.org/3/library/collections.abc.html#collections.abc.Iterator)[Self]
 
 get a generator for all records in the database
 
-#### *classmethod* sample()
+#### *classmethod* sample() → Self
 
 Pick a random record from the database. Raises if none exist.
 
