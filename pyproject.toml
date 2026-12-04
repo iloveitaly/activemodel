@@ -73,6 +73,19 @@ exclude = [
     "dist/",
 ]
 
+[tool.ty.src]
+exclude = [
+    "examples/",
+    "playground/",
+    "playground.py",
+    "tmp/",
+    ".venv/",
+    "tests/migrations/",
+    "scripts/",
+    "build/",
+    "dist/",
+]
+
 [tool.pytest.ini_options]
 addopts = "--cov --cov-report=term-missing --cov-report=html:tmp/htmlcov"
 norecursedirs = ["scripts"]

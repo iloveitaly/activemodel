@@ -30,7 +30,6 @@ jobs:
       - run: uv sync
       - run: just lint
         continue-on-error: true
-      - run: just ty-check
 
   matrix-test:
     needs: lint

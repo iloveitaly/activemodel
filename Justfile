@@ -47,6 +47,7 @@ lint FILES=".":
         # CI mode: GitHub-friendly output
         uv run ruff check --output-format=github {{FILES}} || exit_code=$?
         uv run ruff format --check {{FILES}} || exit_code=$?
+        uv run ty check --output-format=github {{FILES}} || exit_code=$?
 
         uv run pyright {{FILES}} --outputjson > pyright_report.json || exit_code=$?
         jq -r \
@@ -62,6 +63,7 @@ lint FILES=".":
         # Local mode: regular output
         uv run ruff check {{FILES}} || exit_code=$?
         uv run ruff format --check {{FILES}} || exit_code=$?
+        uv run ty check {{FILES}} || exit_code=$?
         uv run pyright {{FILES}} || exit_code=$?
     fi
 
@@ -69,10 +71,6 @@ lint FILES=".":
         echo "One or more linting checks failed"
         exit 1
     fi
-
-# Run ty typing regression checks
-ty-check:
-    uv run ty check tests/types/base_model_test.py tests/types/typing_checks.py
 
 # Automatically fix linting errors
 lint-fix:
