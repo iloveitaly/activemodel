@@ -1,11 +1,13 @@
 ---
 name: upgrade-sqlmodel
-description: Upgrade the pinned sqlmodel and typeid-python dependencies and re-verify activemodel's monkeypatches. Use when asked to bump, update, or check SQLModel or TypeID, or when a get_sqlalchemy_type or get_column_from_field hash assertion fails.
+description: Upgrade the pinned sqlmodel and typeid-python dependencies and re-verify activemodel's monkeypatches. Use when asked to bump, update, or check SQLModel or TypeID, or when a get_sqlalchemy_type or get_column_from_field hash assertion fails. Commit a pin change as fix:, not build(deps):, so release-please ships it.
 ---
 
 # Upgrade SQLModel and typeid-python
 
 `sqlmodel` and `typeid-python` are exact pins in `pyproject.toml`. Two SQLModel helpers are monkeypatched under `activemodel/patches/`. Each patch asserts `hash_function_code(...)` against the upstream function. The assert runs before the monkeypatch assignment, so the expected hash is the hash of the installed upstream function.
+
+When a pin moves, the conventional commit type is `fix`. That type is the release scope release-please publishes. `build(deps):` does not publish a release.
 
 ## Check both packages
 
@@ -35,13 +37,27 @@ Run only the package that moved. `uv add` updates `uv.lock`.
 
 ## Commit
 
-A sqlmodel pin change is a `fix:` commit. release-please opens a release for `fix:` and skips `build(deps):` commits. Squash merges are required, and the pull request title becomes the commit on `master`, so the title and the commit subject are the same:
+The commit type is `fix`. release-please treats that type as the patch-release scope and ignores `build` and `chore`, including Dependabot's `build(deps):` and `build(deps-dev):`. Do not copy those subjects. Do not add a parenthetical scope (`fix(deps):`, `fix(sqlmodel):`). Shipped bumps use an unscoped `fix:` subject.
+
+The commit subject and the pull request title are the same string. Squash merges are required, and the pull request title becomes the commit on `master`. A `fix:` commit with a `build(deps):` pull request title still ships as `build`.
+
+SQLModel moved:
 
 ```text
 fix: bump sqlmodel to <version>
 ```
 
-When typeid-python moves in that same change, name both packages in the subject (`fix: ship sqlmodel <version> and typeid-python <version>`). A typeid-python pin change on its own uses `fix:` as well.
+typeid-python moved:
+
+```text
+fix: bump typeid-python to <version>
+```
+
+Both moved:
+
+```text
+fix: ship sqlmodel <version> and typeid-python <version>
+```
 
 ## The two patches are different
 
@@ -123,6 +139,7 @@ Run `just lint` when the user asked for lint, or when the upgrade edits Python t
 
 ## Report
 
+- Commit subject, which starts with `fix:`
 - `sqlmodel`: old pin, new pin, or already current
 - `typeid-python`: old pin, new pin, or already current
 - For each patch: body unchanged, or what was rebased
