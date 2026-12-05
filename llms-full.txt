@@ -2578,6 +2578,12 @@ This page contains auto-generated API reference documentation <sup>[1](#f1)</sup
 
 # Changelog
 
+## [0.26.0](https://github.com/iloveitaly/activemodel/compare/v0.25.3...v0.26.0) (2026-12-04)
+
+### Features
+
+* **typing:** add type annotations and ty regression checks ([5cf9483](https://github.com/iloveitaly/activemodel/commit/5cf948328d4048d337ae7ed85a1f6627118f9dc6))
+
 ## [0.25.3](https://github.com/iloveitaly/activemodel/compare/v0.25.2...v0.25.3) (2026-12-04)
 
 ### Bug Fixes
