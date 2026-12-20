@@ -61,6 +61,6 @@ Call soft_delete() to timestamp the record and persist that change.
 
 #### deleted_at *: whenever.ZonedDateTime | [None](https://docs.python.org/3/builtins/constants.html#None)* *= None*
 
-#### soft_delete() → [T](../../pytest/truncate/index.md#activemodel.pytest.truncate.T)
+#### soft_delete`T: SoftDeleteRecord`() → [T](../../pytest/truncate/index.md#activemodel.pytest.truncate.T)
 
 Timestamp deleted_at and persist the record.

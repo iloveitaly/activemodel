@@ -319,19 +319,6 @@ For validation:
 * When consuming API data, use a separate shadow model to validate the data with `table=False` and then inherit from that model in a model with `table=True`.
 * When validating ORM data, use SQL Alchemy hooks.
 
-<!--
-
-This looks neat
-https://github.com/DarylStark/my_data/blob/a17b8b3a8463b9953821b89fee895e272f94d2a4/src/my_model/model.py#L155
-        schema_extra={
-            'pattern': r'^[a-z0-9_\\-\\.]+\\@[a-z0-9_\\-\\.]+\\.[a-z\\.]+$'
-        },
-
-extra constraints
-
-https://github.com/DarylStark/my_data/blob/a17b8b3a8463b9953821b89fee895e272f94d2a4/src/my_model/model.py#L424C1-L426C6
--->
-
 ## Development
 
 Watch out for subtle differences across pydantic versions. There’s some sneaky type inspection stuff in `PydanticJSONMixin`
@@ -362,7 +349,7 @@ print(sys.version)
 
 ## Upstream Changes
 
-- <input class="task-list-item-checkbox" disabled="disabled" type="checkbox">https://github.com/fastapi/sqlmodel/pull/1293
+- https://github.com/fastapi/sqlmodel/pull/1293
 
 ---
 

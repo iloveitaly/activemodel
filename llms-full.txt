@@ -1,17 +1,1310 @@
 # index.html.md
 
-<div class="title-with-logo">
-   <div class="brand-text">ACTIVEMODEL</div>
-</div>
-<p class="lead" style="text-align: center; font-size: 1.25rem; color: var(--sy-c-text-muted); margin-bottom: 2rem;">
-SQLModel with developer ergonomics. Make SQLModel act like ActiveRecord.
-</p>
+Get Started
 
-<a href="getting-started.html" class="btn-no-wrap">Get Started</a>
+```rst
+ High Performance
+```
 
 Built on SQLModel and SQLAlchemy for maximum efficiency and modern async workflows.
 
+```rst
+ Developer Friendly
+```
+
 Clean, intuitive ActiveRecord-like API designed for rapid development and less boilerplate.
+
+
+# getting-started.html.md
+
+[![Release Notes](https://img.shields.io/github/release/iloveitaly/activemodel)](https://github.com/iloveitaly/activemodel/releases)
+[![Downloads](https://static.pepy.tech/badge/activemodel/month)](https://pepy.tech/project/activemodel)
+![GitHub CI Status](https://github.com/iloveitaly/activemodel/actions/workflows/build_and_publish.yml/badge.svg)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+
+# ActiveModel: ORM Wrapper for SQLModel
+
+No, this isn’t *really* [ActiveModel](https://guides.rubyonrails.org/active_model_basics.html). It’s just a wrapper around SQLModel that provides a ActiveRecord-like interface.
+
+SQLModel is *not* an ORM. It’s a SQL query builder and a schema definition tool. This drives me nuts because the developer ergonomics are terrible because of this.
+
+This package provides a thin wrapper around SQLModel that provides a more ActiveRecord-like interface with things like:
+
+* **ActiveRecord-style Query & Persistence API**: Fluent methods like `save()`, `where()`, `find_or_create_by()`, and `upsert()` for intuitive database operations.
+* **Implicit Session Management**: Automatically handles database sessions, eliminating boilerplate and making database interactions feel “magic”.
+* **Stripe-style IDs (TypeID)**: Native support for type-safe, prefixed, and sortable UUIDs with a built-in `TypeIDPrimaryKey`.
+* **whenever datetime types**: Optional integration for `whenever.Instant`, `whenever.PlainDateTime`, and `whenever.ZonedDateTime` as first-class field annotations.
+* **Timestamp Column Mixins**: Standard `created_at` and `updated_at` tracking out of the box.
+* **Lifecycle Hooks**: Rails-style callbacks like `before_save`, `after_create`, and `around_delete`.
+* **Automatic DB Comments**: Syncs class and field-level docstrings directly to database table and column comments for better self-documentation.
+* **Soft Deletion**: Easily mark records as deleted with a `deleted_at` timestamp using the `SoftDeletionMixin`.
+* **Smart Table & Constraint Naming**: Consistent snake_case table names and standardized naming conventions for indexes and constraints.
+* **Pytest Integration**: Built-in fixtures, database cleanup strategies, and factory integration for robust testing.
+
+## Installation
+
+```bash
+uv add activemodel
+```
+
+## Getting Started
+
+First, setup your DB:
+
+```python
+import activemodel
+activemodel.init("sqlite:///database.db")
+```
+
+Create models:
+
+```python
+from activemodel import BaseModel
+from activemodel.mixins import TimestampsMixin
+from activemodel.types.typeid import TypeIDPrimaryKey
+from typeid import TypeID
+
+class User(BaseModel, TimestampsMixin, table=True):
+    id: TypeID = TypeIDPrimaryKey("user")
+    a_field: str
+```
+
+You’ll need to create the models in the DB. Alembic is the best way to do it, but you can cheat as well:
+
+```python
+from sqlmodel import SQLModel
+
+SQLModel.metadata.create_all(get_engine())
+
+# now you can create a user! without managing sessions!
+User(a_field="a").save()
+```
+
+Maybe you like JSON:
+
+```python
+from sqlalchemy.dialects.postgresql import JSONB
+from pydantic import BaseModel as PydanticBaseModel
+
+from activemodel import BaseModel
+from activemodel.mixins import PydanticJSONMixin, TimestampsMixin
+from activemodel.types.typeid import TypeIDPrimaryKey
+from typeid import TypeID
+
+class SubObject(PydanticBaseModel):
+    name: str
+    value: int
+
+class User(BaseModel, TimestampsMixin, PydanticJSONMixin, table=True):
+    id: TypeID = TypeIDPrimaryKey("user")
+    list_field: list[SubObject] = Field(sa_type=JSONB)
+    profile: SubObject = Field(sa_type=JSONB)
+```
+
+`PydanticJSONMixin` automatically rehydrates raw JSON from the database back into the annotated Pydantic types on load and refresh.
+
+It also tracks in-place mutations automatically — no need to call `flag_modified` manually:
+
+```python
+user = User.one("user_123")
+
+# scalar field: mutating a nested attribute is detected automatically
+user.profile.name = "new name"
+user.save()  # persists without flag_modified
+
+# list field: all mutation methods trigger dirty tracking
+user.list_field.append(SubObject(name="new", value=1))
+user.list_field[0].name = "updated"
+user.save()  # persists
+```
+
+Supported field annotations:
+
+- `SubModel`
+- `SubModel | None`
+- `list[SubModel]`
+- `list[SubModel] | None`
+
+Raw `dict`, `dict[...]`, `list[dict]`, and top-level primitive list fields such as
+`list[str]` and `list[int]` stay as plain Python containers on
+load and refresh, but their in-place mutations are also tracked automatically.
+
+Ambiguous unions like `SubModel | dict | None` are left as raw JSON since there is no unambiguous way to rehydrate them.
+
+As with standard Pydantic, a raw `dict` will never compare equal to a model instance — use `.model_dump()` if you need dict comparison.
+
+You’ll probably want to query the model. Look ma, no sessions!
+
+```python
+User.where(id="user_123").all()
+
+# or, even better, for this case
+User.one("user_123")
+```
+
+Magically creating sessions for DB operations is one of the main problems this project tackles. Even better, you can set
+a single session object to be used for all DB operations. This is helpful for DB transactions, [specifically rolling back
+DB operations on each test.](pytest.html.md)
+
+## Usage
+
+### Lifecycle Hooks
+
+`BaseModel` supports a small Rails-style lifecycle hook system.
+
+The implemented hooks today are:
+
+* Create/update: `before_create`, `after_create`, `before_update`, `after_update`, `before_save`, `after_save`, `around_save`
+* Delete: `before_delete`, `after_delete`, `around_delete`
+* Read: `after_find`, `after_initialize`
+
+Hook methods are optional. If a method with one of those names exists on the model, ActiveModel will call it at the appropriate time.
+
+```python
+from contextlib import contextmanager
+
+from activemodel import BaseModel
+
+
+class User(BaseModel, table=True):
+    id: int | None = Field(default=None, primary_key=True)
+    email: str
+
+    def before_save(self):
+        self.email = self.email.strip().lower()
+
+    def after_find(self):
+        print(f"loaded user {self.id}")
+
+    def after_initialize(self):
+        print(f"initialized user {self.id}")
+
+    @contextmanager
+    def around_save(self):
+        print("before save")
+        yield
+        print("after save")
+```
+
+Some important semantics:
+
+* `after_initialize` runs on plain construction, so `User(email="a@example.com")` will trigger it even before the record is saved.
+* Database-backed finder/query loads run `after_find` and then `after_initialize`.
+* `after_find` is not called for plain construction.
+* `find_or_initialize_by()` follows the Rails-style split: the existing-record path runs `after_find` then `after_initialize`, while the new-instance path only runs `after_initialize`.
+* `around_save` and `around_delete` must be context managers.
+
+Current ordering is:
+
+* Create: `before_create -> before_save -> around_save -> after_create -> after_save`
+* Update: `before_update -> before_save -> around_save -> after_update -> after_save`
+* Delete: `before_delete -> around_delete -> after_delete`
+* DB load: `after_find -> after_initialize`
+* Plain construction: `after_initialize`
+
+There is one important scope limit to know about:
+
+* `refresh()` does **not** currently replay Rails-style read callbacks. It refreshes the object from the database, but it does not currently trigger `after_find` / `after_initialize` the way Rails `reload` effectively does.
+
+Also note that `after_find` / `after_initialize` only run for model instances. Lower-level query paths that return `None`, counts, scalars, or raw SQLAlchemy result objects are outside that contract.
+
+### Integrating Alembic
+
+Detailed instructions on how to integrate Alembic into your project can be found in the [Alembic Integration](https://iloveitaly.github.io/activemodel/alembic.html) documentation.
+
+### Query Wrapper
+
+This tool is added to all `BaseModel`s and makes it easy to write SQL queries. Some examples:
+
+### Easy Database Sessions
+
+I hate the idea f
+
+* Behavior should be intuitive and easy to understand. If you run `save()`, it should save, not stick the save in a transaction.
+* Don’t worry about dead sessions. This makes it easy to lazy-load computed properties and largely eliminates the need to think about database sessions.
+
+There are a couple of thorny problems we need to solve for here:
+
+* In-memory fastapi servers are not the same as a uvicorn server, which is threaded *and* uses some sort of threadpool model for handling async requests. I don’t claim to understand the entire implementation. For global DB session state (a) we can’t use global variables (b) we can’t use thread-local variables.iset
+
+https://github.com/tomwojcik/starlette-context
+
+### Example SQLAlchemy Queries
+
+* Conditional: `Scrape.select().where(Scrape.id < last_scraped.id).all()`
+* Equality: `MenuItem.select().where(MenuItem.menu_id == menu.id).all()`
+* `IN` example: `CanonicalMenuItem.select().where(col(CanonicalMenuItem.id).in_(canonized_ids)).all()`
+* Compound where query: `User.where((User.last_active_at != None) & (User.last_active_at > last_24_hours)).count()`
+* How to select a field in a JSONB column: `str(HostScreeningOrder.form_data["email"].as_string())`
+* JSONB where clause: `Screening.where(Screening.theater_location['name'].astext.ilike('%AMC%'))`
+
+### SQLModel Internals
+
+SQLModel & SQLAlchemy are tricky. Here are some useful internal tricks:
+
+* `__sqlmodel_relationships__` is where any `RelationshipInfo` objects are stored. This is used to generate relationship fields on the object.
+* `inspect(type(self)).relationships['distribution']` to inspect a specific generated relationship object
+* `ModelClass.relationship_name.property.local_columns`
+* Get cached fields from a model `object_state(instance).dict.get(field_name)`
+* Set the value on a field, without marking it as dirty `attributes.set_committed_value(instance, field_name, val)`
+* Is a model dirty `instance_state(instance).modified`
+* `select(Table).outerjoin??` won’t work in a ipython session, but `Table.__table__.outerjoin??` will. `__table__` is a reference to the underlying SQLAlchemy table record.
+* `get_engine().pool.stats()` is helpful for inspecting connection pools and limits\\
+
+### whenever Datetime Types
+
+[whenever](https://github.com/ariebovenberg/whenever) is a modern, type-safe datetime library for Python. Install the optional integration:
+
+```bash
+uv add activemodel[extras]
+```
+
+Once installed, you can use `whenever.Instant`, `whenever.PlainDateTime`, and `whenever.ZonedDateTime` directly as field type annotations — no `sa_type=` needed:
+
+```python
+from whenever import Instant, PlainDateTime, ZonedDateTime
+from activemodel import BaseModel
+from activemodel.types.typeid import TypeIDPrimaryKey
+from typeid import TypeID
+
+class Event(BaseModel, table=True):
+    id: TypeID = TypeIDPrimaryKey("event")
+    triggered_at: Instant | None = None
+    local_time: PlainDateTime | None = None
+    scheduled_at: ZonedDateTime | None = None
+```
+
+`PlainDateTime` is stored as a naive `TIMESTAMP` / `DATETIME` value and round-trips as a local date-time without timezone information. On databases with native timezone-aware timestamp support, `Instant` and `ZonedDateTime` are stored as `TIMESTAMP WITH TIME ZONE` values. `Instant` round-trips exactly. `ZonedDateTime` preserves the UTC moment but not the original IANA timezone name (the DB stores the UTC offset at write time).
+
+SQLite does not store timezone information in its datetime columns. If you use `whenever` fields with SQLite, make sure the environment writing and reading those values is configured with the server timezone semantics you expect. In practice, that means SQLite is best suited for local development or test scenarios where you control the process timezone behavior.
+
+They also work in plain Pydantic response models without any extra setup, since `whenever` has built-in Pydantic v2 support:
+
+```python
+from pydantic import BaseModel as PydanticBaseModel
+from whenever import Instant
+
+class EventResponse(PydanticBaseModel):
+    id: str
+    triggered_at: Instant
+```
+
+### TypeID
+
+I’m a massive fan of Stripe-style prefixed UUIDs. [There’s an excellent project](https://github.com/jetify-com/typeid)
+that defined a clear spec for these IDs. I’ve used the python implementation of this spec and developed a clean integration
+with SQLModel that plays well with fastapi as well.
+
+Here’s an example of defining a relationship:
+
+```python
+import uuid
+
+from activemodel import BaseModel
+from activemodel.types import TypeIDType
+from activemodel.types.typeid import TypeIDPrimaryKey
+from sqlmodel import Field, Relationship
+from typeid import TypeID
+
+from .patient import Patient
+
+class Appointment(BaseModel, table=True):
+    id: TypeID = TypeIDPrimaryKey("appointment")
+    # `foreign_key` is a activemodel method to generate the right `Field` for the relationship
+    # TypeIDType is really important here for fastapi serialization
+    doctor_id: TypeIDType = Doctor.foreign_key()
+    doctor: Doctor = Relationship()
+```
+
+Here’s how to get the prefix associated with a given field:
+
+```python
+model_class.__model__.model_fields["field_name"].sa_column.type.prefix
+```
+
+## Limitations
+
+### Validation
+
+SQLModel does not currently support pydantic validations (when `table=True`). This is very surprising, but is actually the intended functionality:
+
+* https://github.com/fastapi/sqlmodel/discussions/897
+* https://github.com/fastapi/sqlmodel/pull/1041
+* https://github.com/fastapi/sqlmodel/issues/453
+* https://github.com/fastapi/sqlmodel/issues/52#issuecomment-1311987732
+
+For validation:
+
+* When consuming API data, use a separate shadow model to validate the data with `table=False` and then inherit from that model in a model with `table=True`.
+* When validating ORM data, use SQL Alchemy hooks.
+
+## Development
+
+Watch out for subtle differences across pydantic versions. There’s some sneaky type inspection stuff in `PydanticJSONMixin`
+that will break in subtle ways if the python, pydantic, etc versions don’t match.
+
+```python
+import pydantic
+print(pydantic.VERSION)
+import sys
+print(sys.version)
+```
+
+## Related Projects
+
+* https://github.com/woofz/sqlmodel-basecrud
+* https://github.com/0xthiagomartins/sqlmodel-controller
+* https://github.com/litestar-org/advanced-alchemy
+* https://github.com/dialoguemd/fastapi-sqla
+
+## Inspiration
+
+* https://github.com/peterdresslar/fastapi-sqlmodel-alembic-pg
+* [Albemic instructions](https://github.com/fastapi/sqlmodel/pull/899/files)
+* https://github.com/fastapiutils/fastapi-utils/
+* https://github.com/fastapi/full-stack-fastapi-template
+* https://github.com/DarylStark/my_data/
+* https://github.com/petrgazarov/FastAPI-app/tree/main/fastapi_app
+
+## Upstream Changes
+
+- https://github.com/fastapi/sqlmodel/pull/1293
+
+---
+
+*This project was created from [iloveitaly/python-package-template](https://github.com/iloveitaly/python-package-template)*
+
+
+# mutation-tracking.html.md
+
+# Automatic JSONB Mutation Tracking
+
+`activemodel` uses a serialize-and-compare strategy to detect in-place JSON mutations.
+
+After SQLAlchemy loads or refreshes a model instance, each tracked JSON field is serialized
+to a canonical JSON string and stored as a snapshot. Right before commit, the current value
+is serialized again and compared against that snapshot. If the serialized values differ,
+`activemodel` calls SQLAlchemy’s `flag_modified(...)` so the column is included in the
+`UPDATE`.
+
+This gives you ActiveRecord-style dirty tracking for complex JSON objects (either plain old py objects or Pydantic objects) without having to remember `flag_modified()` every time you mutate a nested attribute.
+
+## What Is Tracked
+
+The tracking layer currently covers:
+
+* Pydantic-backed JSON fields such as `SubModel`, `SubModel | None`, `list[SubModel]`, and `list[SubModel] | None`
+* raw `dict` fields
+* typed `dict[...]` fields
+* `list[dict]` fields
+* top-level primitive lists such as `list[str]`, `list[int]`, `list[float]`, and `list[bool]`
+
+Rehydration is narrower than mutation tracking.
+
+`PydanticJSONMixin` only rehydrates supported Pydantic annotations back into model objects on
+load and refresh. Raw `dict` values and supported raw `list[...]` values stay as plain Python
+containers, but they still participate in snapshot-based mutation tracking.
+
+## How It Works
+
+1. a row is loaded or refreshed
+2. supported Pydantic fields are rehydrated back into Pydantic objects
+3. each tracked JSON field is serialized into a stable JSON string snapshot
+4. before commit, the current value is serialized again
+5. if the serialized value changed, the field is marked dirty with `flag_modified(...)`
+
+This is why in-place changes like `model.profile.name = "updated"` and
+`model.settings["theme"] = "dark"` can persist even though SQLAlchemy would not normally see
+those nested mutations.
+
+## Pydantic Example
+
+```python
+from pydantic import BaseModel as PydanticBaseModel
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlmodel import Field
+
+from activemodel import BaseModel
+from activemodel.mixins import PydanticJSONMixin, TypeIDMixin
+
+
+class AuditEntry(PydanticBaseModel):
+    actor: str
+    action: str
+
+
+class UserRecord(
+    BaseModel,
+    PydanticJSONMixin,
+    TypeIDMixin("usr"),
+    table=True,
+):
+    profile: AuditEntry = Field(sa_type=JSONB)
+
+
+record = UserRecord.one("usr_123")
+record.profile.action = "updated"
+record.save()
+```
+
+The nested attribute mutation is detected automatically on commit.
+
+## Raw Dict Example
+
+```python
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlmodel import Field
+
+from activemodel import BaseModel
+from activemodel.mixins import PydanticJSONMixin, TypeIDMixin
+
+
+class FeatureFlags(
+    BaseModel,
+    PydanticJSONMixin,
+    TypeIDMixin("flag"),
+    table=True,
+):
+    settings: dict[str, str] = Field(sa_type=JSONB)
+
+
+record = FeatureFlags.one("flag_123")
+record.settings["theme"] = "dark"
+record.save()
+```
+
+`settings` stays a plain `dict`, but the in-place key mutation is still detected and persisted.
+
+## List Of Dicts Example
+
+```python
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlmodel import Field
+
+from activemodel import BaseModel
+from activemodel.mixins import PydanticJSONMixin, TypeIDMixin
+
+
+class WebhookLog(
+    BaseModel,
+    PydanticJSONMixin,
+    TypeIDMixin("wh"),
+    table=True,
+):
+    deliveries: list[dict[str, str]] = Field(sa_type=JSONB)
+
+
+log = WebhookLog.one("wh_123")
+log.deliveries.append({"status": "ok", "provider": "stripe"})
+log.save()
+```
+
+Top-level `list[dict]` payloads are tracked, including list mutation methods and nested dict
+item updates.
+
+## Scope Limits
+
+The current implementation intentionally does not try to support every possible JSON type shape.
+
+Notably out of scope:
+
+* ambiguous unions such as `SubModel | dict | None`
+* tuple-shaped JSON payloads
+* nested list shapes such as `list[list[SubModel]]`
+
+Those constraints keep rehydration rules predictable and avoid heuristic coercion.
+
+## Key API References
+
+The best entry points are the methods and functions that explain the behavior directly in their
+docstrings:
+
+* [`activemodel.jsonb_snapshot.snapshot_json_fields()`](autoapi/activemodel/jsonb_snapshot/index.html.md#activemodel.jsonb_snapshot.snapshot_json_fields)
+* [`activemodel.jsonb_snapshot.detect_json_mutations()`](autoapi/activemodel/jsonb_snapshot/index.html.md#activemodel.jsonb_snapshot.detect_json_mutations)
+* [`activemodel.jsonb_snapshot.register_before_commit_listener()`](autoapi/activemodel/jsonb_snapshot/index.html.md#activemodel.jsonb_snapshot.register_before_commit_listener)
+* `activemodel.mixins.pydantic_json.PydanticJSONMixin.__transform_dict_to_pydantic__()`
+* [`activemodel.mixins.pydantic_json.PydanticJSONMixin.has_json_mutations()`](autoapi/activemodel/mixins/pydantic_json/index.html.md#activemodel.mixins.pydantic_json.PydanticJSONMixin.has_json_mutations)
+
+If you want the exact implementation details, the module-level docs in
+[`activemodel.jsonb_snapshot`](autoapi/activemodel/jsonb_snapshot/index.html.md#module-activemodel.jsonb_snapshot) and [`activemodel.mixins.pydantic_json`](autoapi/activemodel/mixins/pydantic_json/index.html.md#module-activemodel.mixins.pydantic_json) are the
+most direct place to read next.
+
+
+# pytest.html.md
+
+# Pytest Integration
+
+`activemodel` provides comprehensive testing utilities to manage database state and model factories during tests.
+
+## Configuration
+
+You can configure which tables are preserved (not truncated) when using the truncation reset strategy.
+
+### `activemodel_preserve_tables`
+
+This option specifies a list of tables to keep during database truncation. The `alembic_version` table is always preserved by default.
+
+**pytest.ini**:
+
+```ini
+[pytest]
+activemodel_preserve_tables = alembic_version,zip_codes,seed_data
+```
+
+**pyproject.toml**:
+
+```toml
+[tool.pytest.ini_options]
+activemodel_preserve_tables = [
+  "alembic_version",
+  "zip_codes",
+  "seed_data",
+]
+```
+
+## Database Reset Strategies
+
+Testing database-backed applications requires a reliable way to reset the database between tests. `activemodel` supports two main strategies.
+
+### Transaction Reset (Recommended)
+
+The most efficient way to reset the database is to wrap each test in a transaction and roll it back. This is provided by the `database_reset_transaction` function.
+
+To use this, create an autouse fixture in your `conftest.py`:
+
+```python
+import pytest
+from activemodel.pytest import database_reset_transaction
+
+@pytest.fixture(scope="function", autouse=True)
+def db_reset():
+    yield from database_reset_transaction()
+```
+
+This strategy ensures that any changes made during the test are never committed. **Crucially**, `BaseModel.save()` and `ActiveModelFactory.save()` will automatically use this transaction’s session, so you don’t need to manually manage sessions in your tests.
+
+### Truncation Reset
+
+In scenarios where transactions aren’t suitable (e.g., integration tests where code runs in a separate process or manages its own transactions), use the truncation strategy.
+
+```python
+import pytest
+from activemodel.pytest import database_reset_truncate
+
+@pytest.fixture(scope="function", autouse=True)
+def db_reset(pytestconfig):
+    database_reset_truncate(pytest_config=pytestconfig)
+```
+
+### Hybrid Strategy (Integration + Unit)
+
+For complex projects, you may want to use transactions for speed in unit tests but truncation for reliability in integration tests. Here is a recommended pattern:
+
+```python
+from pathlib import Path
+import pytest
+from activemodel.pytest import database_reset_transaction, database_reset_truncate
+
+def is_integration_test(request):
+    return "integration" in str(request.node.path)
+
+@pytest.fixture(scope="function", autouse=True)
+def db_reset(request):
+    if is_integration_test(request):
+        database_reset_truncate(pytest_config=request.config)
+        yield
+    else:
+        yield from database_reset_transaction()
+```
+
+## Fixtures
+
+The `activemodel` plugin provides several fixtures out of the box.
+
+### `db_session`
+
+Provides a database session for the duration of a test. While models and factories use the global session automatically, `db_session` is useful for manual queries or assertions.
+
+```python
+def test_user_creation(db_session):
+    user = User(email="test@example.com").save()
+    # db_session is already configured to point to the test transaction
+    count = db_session.query(User).count()
+    assert count == 1
+```
+
+### `db_truncate_session`
+
+When using the truncation strategy, models created by factories are often detached from any active session. `db_truncate_session` fixes this by setting a global session that factories will use, keeping objects attached and navigable.
+
+## Best Practices
+
+### Session Initialization
+
+Ensure that your database is initialized **before** the tests run, and that application modules (especially models) are not imported until the environment is set to `test`.
+
+```python
+# conftest.py
+import os
+os.environ["PYTHON_ENV"] = "test"
+
+import activemodel
+import my_app.models 
+
+def pytest_sessionstart(session):
+    activemodel.init("postgresql://...")
+    # Initial cleanup of any cruft from previous failed runs
+    database_reset_truncate(pytest_config=session.config)
+```
+
+### Factory Persistence
+
+Always prefer `Factory.save()` over `Factory.build()` when testing database interactions. `ActiveModelFactory` ensures the object is persisted and then refreshed so that all attributes (like autogenerated IDs or timestamps) are available.
+
+## Factory Integration
+
+`activemodel` includes built-in support for [polyfactory](https://github.com/litestar-org/polyfactory) to make generating test data easy.
+
+### `ActiveModelFactory`
+
+The `ActiveModelFactory` automatically handles persistence and session management.
+
+```python
+from activemodel.pytest.factories import ActiveModelFactory
+from my_app.models import User
+
+class UserFactory(ActiveModelFactory[User]):
+    __model__ = User
+
+def test_something():
+    # Builds and saves the model to the database
+    user = UserFactory.save(email="custom@example.com")
+```
+
+Key features of `ActiveModelFactory`:
+
+* **Automatic Saving**: `Factory.save()` persists the model using the current test session.
+* **Relationship Handling**: Includes hooks to intelligently handle or ignore relationship fields and primary keys during generation.
+* **Lifecycle Support**: Works seamlessly with `activemodel` lifecycle hooks.
+
+## Reference Implementation
+
+For a complete, real-world example of how to configure `activemodel` with Pytest for both unit and integration (browser-based) tests, see the [python-starter-template](https://github.com/iloveitaly/python-starter-template).
+
+
+# sql-logging.html.md
+
+# SQL Logging
+
+Configure SQL logging through `engine_options` when you initialize `activemodel`.
+
+`activemodel` passes `engine_options` straight through to `sqlmodel.create_engine()`, so the standard SQLAlchemy logging flags work as expected.
+
+## Log SQL Statements
+
+Set `echo=True` to print SQL statements emitted by the engine.
+
+```python
+import activemodel
+
+activemodel.init(
+    "postgresql://user:password@localhost:5432/app",
+    engine_options={"echo": True},
+)
+```
+
+## Log Pool Activity Too
+
+Set both `echo` and `echo_pool` if you also want connection pool checkout and return activity in the logs.
+
+```python
+import activemodel
+
+activemodel.init(
+    "postgresql://user:password@localhost:5432/app",
+    engine_options={
+        "echo": True,
+        "echo_pool": True,
+    },
+)
+```
+
+## Reuse Existing Engine Configuration
+
+Because `engine_options` maps directly to SQLAlchemy engine keyword arguments, you can keep your logging settings alongside the rest of your engine configuration.
+
+```python
+import activemodel
+
+activemodel.init(
+    "postgresql://user:password@localhost:5432/app",
+    engine_options={
+        "echo": True,
+        "echo_pool": True,
+        "pool_pre_ping": True,
+        "pool_size": 10,
+        "max_overflow": 20,
+    },
+)
+```
+
+See the SQLAlchemy engine docs for the full list of supported options.
+
+
+# whenever.html.md
+
+# whenever Integration
+
+`activemodel` has built-in support for the [`whenever`](https://github.com/ariebovenberg/whenever) datetime library. Five types are supported:
+
+| whenever type   | SQLAlchemy column type        | Notes                                         |
+|-----------------|-------------------------------|-----------------------------------------------|
+| `Instant`       | `TIMESTAMP WITH TIME ZONE`    | UTC-normalized point in time                  |
+| `ZonedDateTime` | `TIMESTAMP WITH TIME ZONE`    | IANA timezone name is not preserved in the DB |
+| `PlainDateTime` | `TIMESTAMP WITHOUT TIME ZONE` | No timezone; matches SQLite/naive datetime    |
+| `Date`          | `DATE`                        | Calendar date with no time component          |
+| `Time`          | `TIME`                        | Time of day with no date or timezone          |
+
+## Defining fields on a model
+
+Import and annotate fields with the bare `whenever` type. The SQLAlchemy column type is resolved automatically via the `get_sqlalchemy_type` patch that `activemodel` applies on import.
+
+A full runnable SQLite example (TypeID + `PlainDateTime`) lives in [Examples](examples.html.md) and is included from `examples/whenever_typeid_and_sqlite.py`.
+
+```python
+from whenever import Instant, PlainDateTime, ZonedDateTime
+from activemodel import BaseModel
+from activemodel.mixins import TypeIDPrimaryKey
+
+class Event(BaseModel, table=True):
+    id: str = TypeIDPrimaryKey("event")
+    occurred_at: Instant
+    scheduled_at: ZonedDateTime | None = None
+    local_time: PlainDateTime | None = None
+```
+
+`Instant` and `ZonedDateTime` both map to `TIMESTAMP WITH TIME ZONE` on Postgres. The difference is that `Instant` is always UTC-normalized whereas `ZonedDateTime` carries a timezone at the application level. Neither preserves the original IANA timezone name in the database — on read, `ZonedDateTime` is reconstructed from the stored UTC offset.
+
+`PlainDateTime` maps to `TIMESTAMP WITHOUT TIME ZONE` and has no timezone at all, matching the behavior of SQLite and Postgres naive datetimes.
+
+## Reading and writing
+
+Values round-trip transparently through SQLAlchemy:
+
+```python
+from whenever import Instant, ZonedDateTime
+
+event = Event(
+    occurred_at=Instant.now(),
+    scheduled_at=ZonedDateTime.now_in_system_tz(),
+).save()
+
+fetched = Event.get(event.id)
+assert isinstance(fetched.occurred_at, Instant)
+assert isinstance(fetched.scheduled_at, ZonedDateTime)
+```
+
+## Factories
+
+`ActiveModelFactory` registers providers for all three types automatically, so any factory subclass generates valid values without extra configuration:
+
+```python
+from activemodel.pytest.factories import ActiveModelFactory
+from my_app.models import Event
+
+class EventFactory(ActiveModelFactory[Event]):
+    __model__ = Event
+
+event = EventFactory.build()
+assert isinstance(event.occurred_at, Instant)
+```
+
+Generated values use the system timezone:
+
+- `Instant` → `Instant.now()`
+- `ZonedDateTime` → `ZonedDateTime.now_in_system_tz()`
+- `PlainDateTime` → `ZonedDateTime.now_in_system_tz().to_plain()`
+
+To override a field with a specific value, pass it as a keyword argument:
+
+```python
+from whenever import Instant
+
+past_event = EventFactory.build(occurred_at=Instant.now().subtract(hours=24))
+```
+
+## Pydantic JSON schema
+
+`Date` and `Time` validate and serialize correctly in Pydantic models but will not carry a `"format"` hint in the generated JSON schema — they produce `{"type": "string"}` rather than `{"type": "string", "format": "date"}`. This is a limitation of `whenever.Date` and `whenever.Time` being Rust extension types; Python cannot add `__get_pydantic_json_schema__` to them.
+
+
+# examples.html.md
+
+# Examples
+
+Canonical runnable examples live under [`examples/`](https://github.com/iloveitaly/activemodel/tree/master/examples) and are included here with `literalinclude` so the docs stay in sync with code that CI executes (`just examples`).
+
+## whenever + TypeID + SQLite
+
+End-to-end script: init SQLite, define a TypeID-backed model with a `whenever.PlainDateTime` field, create tables, save, and round-trip.
+
+```python
+from sqlmodel import SQLModel
+from whenever import Instant, PlainDateTime
+
+import activemodel
+from activemodel import BaseModel
+from activemodel.mixins import TypeIDPrimaryKey
+from activemodel.session_manager import get_engine
+
+# Although this looks like it's an absolute path, it is translated into a relative path based on the source location of this file
+activemodel.init("sqlite:///database.db")
+
+
+class User(
+    BaseModel,
+    # wire this model into the DB, without this alembic will not generate a migration
+    table=True,
+):
+    # you can use a different pk type, but why would you?
+    id: str = TypeIDPrimaryKey("user")
+    # PlainDateTime matches SQLite behavior: no timezone support
+    booked_date: PlainDateTime
+
+
+# This magic command enables you to avoid the need to run or manage migrations and just magically creates all the tables in the local database
+SQLModel.metadata.create_all(get_engine())
+
+# SQLite/stdlib datetimes are microsecond-precision; truncate nanoseconds for a clean round-trip
+now_in_sys_time = PlainDateTime(Instant.now().to_system_tz().to_plain().to_stdlib())
+
+user = User(booked_date=now_in_sys_time).save()
+fresh_user = User.one(user.id)
+
+assert fresh_user.booked_date == now_in_sys_time
+```
+
+Run it locally:
+
+```bash
+just examples
+# or: uv run python examples/whenever_typeid_and_sqlite.py
+```
+
+## Advanced Field Types and Configuration
+
+`activemodel` leverages `SQLModel` and `SQLAlchemy` to support complex column types, constraints, and schema configurations.
+
+### Custom SQLAlchemy Types and Datetimes
+
+You can map specific fields to underlying SQLAlchemy types using `sa_type`. This is especially useful for timezone-aware datetimes and advanced PostgreSQL types.
+
+```python
+import sqlalchemy as sa
+from typing import Tuple
+from datetime import datetime
+from sqlmodel import Field
+from activemodel import BaseModel
+from sqlalchemy_postgres_point import PointType
+
+class LocationEvent(BaseModel, table=True):
+    # Timezone-aware datetimes using sa_type
+    booked_datetime: datetime = Field(
+        sa_type=sa.DateTime(timezone=True)  # type: ignore
+    )
+
+    # Custom PostgreSQL Types (e.g. Point)
+    location: Tuple[float, float] | None = Field(
+        default=None,
+        sa_type=PointType
+    )
+```
+
+### Defaults, Exclusions, and Constraints
+
+Control schema visibility and enforce constraints directly within the `Field` definition.
+
+```python
+from sqlmodel import Field
+from activemodel import BaseModel
+
+class Product(BaseModel, table=True):
+    # Require values greater than zero
+    price_cents: int = Field(gt=0)
+
+    # Exclude internal fields from Pydantic schemas (e.g. FastAPI responses)
+    stripe_account_id: str | None = Field(default=None, exclude=True)
+
+    # Define max lengths and index the column
+    status: str = Field(default="active", max_length=100, index=True)
+```
+
+## Structured JSON with Pydantic Models
+
+Using the `PydanticJSONMixin`, you can store complex Pydantic models or lists of models in PostgreSQL `JSONB` columns. The mixin handles serialization and deserialization automatically.
+
+### Single Model Column
+
+```python
+from pydantic import BaseModel as PydanticBaseModel
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlmodel import Field
+from activemodel import BaseModel
+from activemodel.mixins import PydanticJSONMixin, TypeIDMixin, TimestampsMixin
+
+class UserActionAuditData(PydanticBaseModel):
+    ip_address: str
+    build_version: str
+    timestamp: str
+
+class RefundChoice(
+    BaseModel,
+    TimestampsMixin,
+    PydanticJSONMixin,
+    TypeIDMixin("rc"),
+    table=True,
+):
+    chosen_info: UserActionAuditData | None = Field(default=None, sa_type=JSONB)
+    "audit data about the user's choice stored as structured JSON"
+```
+
+### Plain JSON Array with Server Default
+
+For simple arrays of primitives, you can store them directly as JSONB without a Pydantic wrapper. Use `sa_column_kwargs` to set a server-side default so the column is initialized to `[]` at the database level even for rows inserted outside of Python.
+
+```python
+import sqlalchemy as sa
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlmodel import Field
+from activemodel import BaseModel
+from activemodel.mixins import TypeIDMixin
+
+class StreamSession(BaseModel, TypeIDMixin("ss"), table=True):
+    streaming_ip_requests: list[str] = Field(
+        sa_type=JSONB,
+        default_factory=list,
+        sa_column_kwargs={"server_default": sa.text("'[]'")},
+    )
+```
+
+### List of Models Column
+
+You can also store a list of Pydantic models. This is useful for things like transcripts, audit logs, or line items.
+
+```python
+from pydantic import BaseModel as PydanticBaseModel
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlmodel import Field
+from activemodel import BaseModel
+from activemodel.mixins import PydanticJSONMixin, TypeIDMixin
+
+class TranscriptEntry(PydanticBaseModel):
+    speaker: str
+    content: str
+    startTime: int  # in milliseconds
+    endTime: int    # in milliseconds
+
+class AIVisitTranscript(
+    BaseModel,
+    PydanticJSONMixin,
+    TypeIDMixin("ai_vt"),
+    table=True,
+):
+    # The mixin will convert this list of dicts to a list of TranscriptEntry objects
+    transcript_data: list[TranscriptEntry] = Field(sa_type=JSONB)
+```
+
+## Lifecycle Hooks
+
+`activemodel` supports several lifecycle hooks that allow you to execute logic at specific points in a model’s lifecycle.
+
+### Basic Validation and Defaults
+
+```python
+from datetime import datetime, timedelta, timezone
+from activemodel import BaseModel
+from activemodel.mixins import TypeIDMixin, TimestampsMixin
+from sqlmodel import Field
+
+class Screening(BaseModel, TimestampsMixin, TypeIDMixin("scr"), table=True):
+    funding_goal: int = Field(default=0)
+    funding_ending_at: datetime | None = Field(default=None)
+
+    def before_create(self):
+        """Set a default ending date only on creation."""
+        if self.funding_ending_at is None:
+            # plain datetime columns are UTC and reject naive values
+            self.funding_ending_at = datetime.now(timezone.utc) + timedelta(days=30)
+
+    def before_save(self):
+        """Prevent saving invalid data."""
+        if self.funding_goal < 0:
+            raise ValueError("Funding goal must be non-negative.")
+```
+
+### Advanced Hooks: Immutable Fields
+
+You can use `before_save` to enforce immutability or perform complex validations.
+
+```python
+import hashlib
+from activemodel import BaseModel
+from activemodel.mixins import TypeIDMixin
+from sqlmodel import Field
+
+def hash_prompt(prompt: str) -> str:
+    return hashlib.sha256(prompt.encode()).hexdigest()
+
+class LLMResponse(BaseModel, TypeIDMixin("llr"), table=True):
+    prompt: str
+    prompt_hash: str | None = Field(default=None, nullable=False)
+
+    def before_save(self):
+        new_hash = hash_prompt(self.prompt)
+
+        # Enforce that the prompt cannot be changed once saved
+        if self.prompt_hash and self.prompt_hash != new_hash:
+            raise ValueError("Prompts should never be modified once they are cached")
+
+        self.prompt_hash = new_hash
+```
+
+## Factories with Polyfactory
+
+`activemodel` integrates with [polyfactory](https://polyfactory.litestar.dev/) via `ActiveModelFactory`. This is powerful for generating complex, related test data automatically.
+
+### Complex Data Generation and Datetimes
+
+Factories can use `BaseFactory.__faker__` for generating rich mock data and dynamic values using `Use`. We also recommend utilizing robust datetime libraries like `whenever` for generating timestamps.
+
+```python
+from polyfactory import BaseFactory, Use
+from whenever import Instant
+from activemodel.pytest.factories import ActiveModelFactory
+from app.models.user import User
+
+class UserFactory(ActiveModelFactory[User]):
+    # Static defaults
+    status = "active"
+
+    # Using Faker for random structured data
+    name = BaseFactory.__faker__.name
+    email = BaseFactory.__faker__.email
+
+    # Using Use() to execute a function dynamically for each build
+    # Combining with `whenever` for timezone-aware datetimes
+    last_active_at = Use(
+        lambda: Instant.now().to_system_tz().add(days=-5).to_stdlib()
+    )
+```
+
+### Recursive Factory Dependencies
+
+You can use `post_build` to automatically create and associate related models if they aren’t provided.
+
+```python
+from activemodel.pytest.factories import ActiveModelFactory
+from app.models.order import TicketReservationOrder
+
+class TicketReservationOrderFactory(ActiveModelFactory[TicketReservationOrder]):
+    """
+    Advanced factory that automatically handles recursive dependencies.
+    """
+    ticket_count = 1
+
+    @classmethod
+    def post_build(cls, model):
+        """
+        Automatically ensure the order has a Distribution and a Screening.
+        """
+        if not model.distribution_id:
+            # Recursively use another factory
+            from .distribution import DistributionFactory
+            model.distribution = DistributionFactory.save()
+            model.distribution_id = model.distribution.id
+
+        if not model.screening_id:
+            # Create a screening associated with the same distribution
+            from .screening import ScreeningFactory
+            model.screening = ScreeningFactory.save(
+                distribution_id=model.distribution_id
+            )
+            model.screening_id = model.screening.id
+
+        # Always save the model at the end of post_build in an ActiveModelFactory
+        return model.save()
+```
+
+### Complex Post-Save Logic
+
+Use `post_save` for actions that require the record to already have an ID or for complex side effects.
+
+```python
+class FullyFundedScreeningFactory(ActiveModelFactory[Screening]):
+    @classmethod
+    def post_save(cls, model):
+        """
+        After creating a screening, automatically create enough
+        paid orders to reach the funding goal.
+        """
+        from .order import TicketReservationOrderFactory
+
+        ticket_count = 10
+        for _ in range(ticket_count):
+            TicketReservationOrderFactory.save(
+                screening_id=model.id,
+                status="paid"
+            )
+
+        # Refresh to ensure any computed fields/relationships are updated
+        return model.refresh()
+```
+
+## Standard Model Example
+
+A typical model combining common mixins:
+
+```python
+from activemodel import BaseModel
+from activemodel.mixins import (
+    PydanticJSONMixin,
+    SoftDeletionMixin,
+    TimestampsMixin,
+    TypeIDMixin,
+)
+from activemodel.types import TypeIDType
+from sqlmodel import Field, Relationship
+
+class Partner(
+    BaseModel,
+    TimestampsMixin,
+    SoftDeletionMixin,
+    TypeIDMixin("prt"),
+    table=True,
+):
+    """
+    Comprehensive model example with TypeID, Timestamps, and Soft Delete.
+    """
+    name: str = Field(nullable=False)
+    slug: str = Field(nullable=False, unique=True)
+
+    # Using foreign_key() helper for clean relationship definitions
+    doctor_id: TypeIDType = Doctor.foreign_key()
+    doctor: Doctor = Relationship()
+```
+
+
+# typeid.html.md
+
+# TypeID
+
+`activemodel` includes first-class support for [TypeIDs](https://github.com/jetpack-io/typeid) — type-safe, globally unique identifiers with a human-readable prefix (e.g. `user_01h45ytscbebyvny4gc8cr8ma2`).
+
+## Primary Key
+
+Use `TypeIDPrimaryKey` with a `TypeIDField` annotation to define a typed primary key:
+
+```python
+from typing import Literal
+from typeid import TypeID
+from activemodel import BaseModel
+from activemodel.mixins import TypeIDField, TypeIDPrimaryKey
+
+class User(BaseModel, table=True):
+    id: TypeIDField[Literal["user"]] = TypeIDPrimaryKey("user")
+```
+
+The `Literal["user"]` annotation gives static type-checking of the prefix. Each prefix must be unique within a process — defining two models with the same prefix raises an `AssertionError` at class definition time.
+
+## Foreign Keys
+
+Use `Model.foreign_key()` to wire up a FK column. Annotate with `TypeID` (not `TypeIDType`):
+
+```python
+from typing import Literal
+from typeid import TypeID
+from activemodel import BaseModel
+from activemodel.mixins import TypeIDField, TypeIDPrimaryKey
+from sqlmodel import Relationship
+
+class Distribution(BaseModel, table=True):
+    id: TypeIDField[Literal["dst"]] = TypeIDPrimaryKey("dst")
+    name: str
+
+class Screening(BaseModel, table=True):
+    id: TypeIDField[Literal["scr"]] = TypeIDPrimaryKey("scr")
+    distribution_id: TypeID = Distribution.foreign_key(index=True)
+    distribution: Distribution = Relationship()
+```
+
+`foreign_key()` defaults to `nullable=False` and accepts any `Field` kwargs (`index`, `nullable`, etc.).
+
+## Prefix Enforcement
+
+For FK fields that must carry a specific prefix — such as self-referential foreign keys — use `sa_type=TypeIDType(prefix="...")`. The annotation stays as `TypeID`:
+
+```python
+from typeid import TypeID
+from activemodel import BaseModel
+from activemodel.mixins import TypeIDField, TypeIDPrimaryKey
+from activemodel.types import TypeIDType
+from sqlmodel import Field
+
+class Screening(BaseModel, table=True):
+    id: TypeIDField[Literal["scr"]] = TypeIDPrimaryKey("scr")
+    merged_into_screening_id: TypeID | None = Field(
+        default=None,
+        sa_type=TypeIDType(prefix="scr"),  # type: ignore
+    )
+```
+
+`TypeIDType` appears only in `sa_type=`, never as the field annotation. Assigning a TypeID with the wrong prefix raises `TypeIDValidationError`.
+
+## Raw Polymorphic References
+
+Use `TypeIDType.raw()` when a field can reference objects of multiple different types (and thus different TypeID prefixes). The field accepts TypeIDs of any prefix on write, but only the underlying UUID is persisted — on read it returns a plain `UUID` with no prefix attached.
+
+```python
+from uuid import UUID
+from typing import Literal
+from typeid import TypeID
+from activemodel import BaseModel
+from activemodel.mixins import TypeIDPrimaryKey
+from activemodel.types import TypeIDType
+from sqlmodel import Field
+
+class Event(BaseModel, table=True):
+    id: TypeIDField[Literal["event"]] = TypeIDPrimaryKey("event")
+    originating_id: UUID | None = Field(
+        default=None,
+        index=True,
+        sa_type=TypeIDType.raw(),
+    )
+```
+
+The field accepts `TypeID` objects, TypeID strings (`"prefix_xxx"`), stdlib `UUID`, and bare UUID strings on write. Because the field reads back as a stdlib `UUID` while TypeID objects are not directly comparable to `UUID`, use `.bytes` for comparisons:
+
+```python
+assert event.originating_id.bytes == some_typeid.uuid_bytes
+```
+
+Raw fields emit `{"type": "string", "format": "uuid"}` in the OpenAPI schema (not `typeid`).
+
+## Looking Up Records
+
+`Model.get()` accepts any of these equivalent forms:
+
+```python
+User.get(user_id)           # TypeID instance
+User.get(str(user_id))      # TypeID string, e.g. "user_01h45y..."
+User.get(user_id.uuid)      # uuid_utils.UUID
+User.get(uuid_obj)          # stdlib UUID
+User.get("01h45y...")       # bare UUID string
+```
+
+## Pydantic / OpenAPI
+
+Prefixed TypeID fields emit `{"type": "string", "format": "typeid"}` in the OpenAPI schema. Pydantic accepts both `TypeID` instances and plain strings (coerced via `TypeID.from_string`). In Python mode, `model_dump()` preserves `TypeID` objects; in JSON mode (`model_dump(mode="json")` or `model_dump_json()`), they serialize to their string representation.
 
 
 # alembic.html.md
@@ -99,6 +1392,64 @@ Here are some useful resources around Alembic + SQLModel:
 
 * https://github.com/fastapi/sqlmodel/issues/85
 * https://testdriven.io/blog/fastapi-sqlmodel/
+
+
+# autoapi/index.html.md
+
+# API Reference
+
+This page contains auto-generated API reference documentation <sup>[1](#f1)</sup>.
+
+* [activemodel](autoapi/activemodel/index.html.md)
+  * [activemodel.base_model](autoapi/activemodel/base_model/index.html.md)
+  * [activemodel.celery](autoapi/activemodel/celery/index.html.md)
+  * [activemodel.decorators](autoapi/activemodel/decorators/index.html.md)
+  * [activemodel.errors](autoapi/activemodel/errors/index.html.md)
+  * [activemodel.jsonb_snapshot](autoapi/activemodel/jsonb_snapshot/index.html.md)
+  * [activemodel.mixins](autoapi/activemodel/mixins/index.html.md)
+    * [activemodel.mixins.pydantic_json](autoapi/activemodel/mixins/pydantic_json/index.html.md)
+    * [activemodel.mixins.soft_delete](autoapi/activemodel/mixins/soft_delete/index.html.md)
+    * [activemodel.mixins.timestamps](autoapi/activemodel/mixins/timestamps/index.html.md)
+    * [activemodel.mixins.typeid](autoapi/activemodel/mixins/typeid/index.html.md)
+  * [activemodel.pytest](autoapi/activemodel/pytest/index.html.md)
+    * [activemodel.pytest.factories](autoapi/activemodel/pytest/factories/index.html.md)
+    * [activemodel.pytest.plugin](autoapi/activemodel/pytest/plugin/index.html.md)
+    * [activemodel.pytest.transaction](autoapi/activemodel/pytest/transaction/index.html.md)
+    * [activemodel.pytest.truncate](autoapi/activemodel/pytest/truncate/index.html.md)
+  * [activemodel.query_wrapper](autoapi/activemodel/query_wrapper/index.html.md)
+  * [activemodel.session_manager](autoapi/activemodel/session_manager/index.html.md)
+  * [activemodel.types](autoapi/activemodel/types/index.html.md)
+    * [activemodel.types.sqlalchemy_protocol](autoapi/activemodel/types/sqlalchemy_protocol/index.html.md)
+    * [activemodel.types.typeid](autoapi/activemodel/types/typeid/index.html.md)
+    * [activemodel.types.typeid_patch](autoapi/activemodel/types/typeid_patch/index.html.md)
+    * [activemodel.types.whenever](autoapi/activemodel/types/whenever/index.html.md)
+      * [activemodel.types.whenever.date_type](autoapi/activemodel/types/whenever/date_type/index.html.md)
+      * [activemodel.types.whenever.instant_type](autoapi/activemodel/types/whenever/instant_type/index.html.md)
+      * [activemodel.types.whenever.plain_date_time_type](autoapi/activemodel/types/whenever/plain_date_time_type/index.html.md)
+      * [activemodel.types.whenever.time_type](autoapi/activemodel/types/whenever/time_type/index.html.md)
+      * [activemodel.types.whenever.zoned_date_time_type](autoapi/activemodel/types/whenever/zoned_date_time_type/index.html.md)
+  * [activemodel.utils](autoapi/activemodel/utils/index.html.md)
+
+* <a id='f1'>**[1]**</a> Created with [sphinx-autoapi](https://github.com/readthedocs/sphinx-autoapi)
+
+
+# autoapi/activemodel/index.html.md
+
+# activemodel
+
+## Submodules
+
+* [activemodel.base_model](autoapi/activemodel/base_model/index.html.md)
+* [activemodel.celery](autoapi/activemodel/celery/index.html.md)
+* [activemodel.decorators](autoapi/activemodel/decorators/index.html.md)
+* [activemodel.errors](autoapi/activemodel/errors/index.html.md)
+* [activemodel.jsonb_snapshot](autoapi/activemodel/jsonb_snapshot/index.html.md)
+* [activemodel.mixins](autoapi/activemodel/mixins/index.html.md)
+* [activemodel.pytest](autoapi/activemodel/pytest/index.html.md)
+* [activemodel.query_wrapper](autoapi/activemodel/query_wrapper/index.html.md)
+* [activemodel.session_manager](autoapi/activemodel/session_manager/index.html.md)
+* [activemodel.types](autoapi/activemodel/types/index.html.md)
+* [activemodel.utils](autoapi/activemodel/utils/index.html.md)
 
 
 # autoapi/activemodel/base_model/index.html.md
@@ -302,7 +1653,7 @@ Run at the top of your celery initialization script.
 
 ## Module Contents
 
-### activemodel.decorators.property_field(func=None, , \*\*kwargs)
+### activemodel.decorators.property_field(func=None, `/`, \*\*kwargs)
 
 @property enables attribute-style access; @computed_field includes the field in pydantic serialization.
 
@@ -323,25 +1674,6 @@ Run at the top of your celery initialization script.
 Bases: [`ValueError`](https://docs.python.org/3/builtins/exceptions.html#ValueError)
 
 Raised when a TypeID is invalid in some way
-
-
-# autoapi/activemodel/index.html.md
-
-# activemodel
-
-## Submodules
-
-* [activemodel.base_model](autoapi/activemodel/base_model/index.html.md)
-* [activemodel.celery](autoapi/activemodel/celery/index.html.md)
-* [activemodel.decorators](autoapi/activemodel/decorators/index.html.md)
-* [activemodel.errors](autoapi/activemodel/errors/index.html.md)
-* [activemodel.jsonb_snapshot](autoapi/activemodel/jsonb_snapshot/index.html.md)
-* [activemodel.mixins](autoapi/activemodel/mixins/index.html.md)
-* [activemodel.pytest](autoapi/activemodel/pytest/index.html.md)
-* [activemodel.query_wrapper](autoapi/activemodel/query_wrapper/index.html.md)
-* [activemodel.session_manager](autoapi/activemodel/session_manager/index.html.md)
-* [activemodel.types](autoapi/activemodel/types/index.html.md)
-* [activemodel.utils](autoapi/activemodel/utils/index.html.md)
 
 
 # autoapi/activemodel/jsonb_snapshot/index.html.md
@@ -547,7 +1879,7 @@ Call soft_delete() to timestamp the record and persist that change.
 
 #### deleted_at *: whenever.ZonedDateTime | [None](https://docs.python.org/3/builtins/constants.html#None)* *= None*
 
-#### soft_delete() → [T](autoapi/activemodel/pytest/truncate/index.html.md#activemodel.pytest.truncate.T)
+#### soft_delete`T: SoftDeleteRecord`() → [T](autoapi/activemodel/pytest/truncate/index.html.md#activemodel.pytest.truncate.T)
 
 Timestamp deleted_at and persist the record.
 
@@ -598,6 +1930,18 @@ Notes:
 Mixin that adds a TypeID primary key field to a SQLModel. Specify the prefix to use for the TypeID.
 
 
+# autoapi/activemodel/pytest/index.html.md
+
+# activemodel.pytest
+
+## Submodules
+
+* [activemodel.pytest.factories](autoapi/activemodel/pytest/factories/index.html.md)
+* [activemodel.pytest.plugin](autoapi/activemodel/pytest/plugin/index.html.md)
+* [activemodel.pytest.transaction](autoapi/activemodel/pytest/transaction/index.html.md)
+* [activemodel.pytest.truncate](autoapi/activemodel/pytest/truncate/index.html.md)
+
+
 # autoapi/activemodel/pytest/factories/index.html.md
 
 # activemodel.pytest.factories
@@ -615,7 +1959,7 @@ Notes on polyfactory:
 
 ## Module Contents
 
-### *class* activemodel.pytest.factories.SQLModelFactory
+### *class* activemodel.pytest.factories.SQLModelFactory`T: sqlmodel.SQLModel`
 
 Bases: `polyfactory.factories.pydantic_factory.ModelFactory`[`T`]
 
@@ -635,7 +1979,7 @@ This is an override of BaseFactory.should_set_field_value.
 * **Returns:**
   A boolean determining whether a value should be set for the given field_meta.
 
-### *class* activemodel.pytest.factories.ActiveModelFactory
+### *class* activemodel.pytest.factories.ActiveModelFactory`T: activemodel.base_model.BaseModel`
 
 Bases: [`SQLModelFactory`](autoapi/activemodel/pytest/factories/index.html.md#activemodel.pytest.factories.SQLModelFactory)[`T`]
 
@@ -681,18 +2025,6 @@ This is an override of BaseFactory.should_set_field_value.
   * **kwargs** – Any kwargs passed to the factory.
 * **Returns:**
   A boolean determining whether a value should be set for the given field_meta.
-
-
-# autoapi/activemodel/pytest/index.html.md
-
-# activemodel.pytest
-
-## Submodules
-
-* [activemodel.pytest.factories](autoapi/activemodel/pytest/factories/index.html.md)
-* [activemodel.pytest.plugin](autoapi/activemodel/pytest/plugin/index.html.md)
-* [activemodel.pytest.transaction](autoapi/activemodel/pytest/transaction/index.html.md)
-* [activemodel.pytest.truncate](autoapi/activemodel/pytest/truncate/index.html.md)
 
 
 # autoapi/activemodel/pytest/plugin/index.html.md
@@ -922,7 +2254,7 @@ This approach has a couple of problems:
 
 ## Module Contents
 
-### *class* activemodel.query_wrapper.QueryWrapper(cls: [type](https://docs.python.org/3/builtins/functions.html#type)[TModel], \*args: Any)
+### *class* activemodel.query_wrapper.QueryWrapper`TModel: sqlmodel.SQLModel`(cls: [type](https://docs.python.org/3/builtins/functions.html#type)[TModel], \*args: Any)
 
 Bases: [`activemodel.types.sqlalchemy_protocol.SQLAlchemyQueryMethods`](autoapi/activemodel/types/sqlalchemy_protocol/index.html.md#activemodel.types.sqlalchemy_protocol.SQLAlchemyQueryMethods)[`TModel`]
 
@@ -1014,13 +2346,13 @@ database environment when testing.
 
 ## Module Contents
 
-### *class* activemodel.session_manager.SessionManager(database_url: [str](https://docs.python.org/3/builtins/stdtypes.html#str), , engine_options: [dict](https://docs.python.org/3/builtins/stdtypes.html#dict)[[str](https://docs.python.org/3/builtins/stdtypes.html#str), Any] | [None](https://docs.python.org/3/builtins/constants.html#None) = None)
+### *class* activemodel.session_manager.SessionManager(database_url: [str](https://docs.python.org/3/builtins/stdtypes.html#str), `*`, engine_options: [dict](https://docs.python.org/3/builtins/stdtypes.html#dict)[[str](https://docs.python.org/3/builtins/stdtypes.html#str), Any] | [None](https://docs.python.org/3/builtins/constants.html#None) = None)
 
 #### session_connection *: sqlalchemy.Connection | [None](https://docs.python.org/3/builtins/constants.html#None)*
 
 optionally specify a specific session connection to use for all get_session() calls, useful for testing and migrations
 
-#### *classmethod* get_instance(database_url: [str](https://docs.python.org/3/builtins/stdtypes.html#str) | [None](https://docs.python.org/3/builtins/constants.html#None) = None, , engine_options: [dict](https://docs.python.org/3/builtins/stdtypes.html#dict)[[str](https://docs.python.org/3/builtins/stdtypes.html#str), Any] | [None](https://docs.python.org/3/builtins/constants.html#None) = None) → [SessionManager](autoapi/activemodel/session_manager/index.html.md#activemodel.session_manager.SessionManager)
+#### *classmethod* get_instance(database_url: [str](https://docs.python.org/3/builtins/stdtypes.html#str) | [None](https://docs.python.org/3/builtins/constants.html#None) = None, `*`, engine_options: [dict](https://docs.python.org/3/builtins/stdtypes.html#dict)[[str](https://docs.python.org/3/builtins/stdtypes.html#str), Any] | [None](https://docs.python.org/3/builtins/constants.html#None) = None) → [SessionManager](autoapi/activemodel/session_manager/index.html.md#activemodel.session_manager.SessionManager)
 
 #### get_engine() → sqlalchemy.Engine
 
@@ -1028,7 +2360,7 @@ optionally specify a specific session connection to use for all get_session() ca
 
 get a new database session, respecting any globally set sessions
 
-### activemodel.session_manager.init(database_url: [str](https://docs.python.org/3/builtins/stdtypes.html#str), , engine_options: [dict](https://docs.python.org/3/builtins/stdtypes.html#dict)[[str](https://docs.python.org/3/builtins/stdtypes.html#str), Any] | [None](https://docs.python.org/3/builtins/constants.html#None) = None) → [SessionManager](autoapi/activemodel/session_manager/index.html.md#activemodel.session_manager.SessionManager)
+### activemodel.session_manager.init(database_url: [str](https://docs.python.org/3/builtins/stdtypes.html#str), `*`, engine_options: [dict](https://docs.python.org/3/builtins/stdtypes.html#dict)[[str](https://docs.python.org/3/builtins/stdtypes.html#str), Any] | [None](https://docs.python.org/3/builtins/constants.html#None) = None) → [SessionManager](autoapi/activemodel/session_manager/index.html.md#activemodel.session_manager.SessionManager)
 
 configure activemodel to connect to a specific database
 
@@ -1112,7 +2444,7 @@ files.
 
 ## Module Contents
 
-### *class* activemodel.types.sqlalchemy_protocol.SQLAlchemyQueryMethods
+### *class* activemodel.types.sqlalchemy_protocol.SQLAlchemyQueryMethods`T: sqlmodel.SQLModel`
 
 Bases: `Protocol`
 
@@ -1371,6 +2703,19 @@ Add pydantic v2 support for TypeID. Importing file mutates the TypeID class from
 ### activemodel.types.typeid_patch.existing_json_schema
 
 
+# autoapi/activemodel/types/whenever/index.html.md
+
+# activemodel.types.whenever
+
+## Submodules
+
+* [activemodel.types.whenever.date_type](autoapi/activemodel/types/whenever/date_type/index.html.md)
+* [activemodel.types.whenever.instant_type](autoapi/activemodel/types/whenever/instant_type/index.html.md)
+* [activemodel.types.whenever.plain_date_time_type](autoapi/activemodel/types/whenever/plain_date_time_type/index.html.md)
+* [activemodel.types.whenever.time_type](autoapi/activemodel/types/whenever/time_type/index.html.md)
+* [activemodel.types.whenever.zoned_date_time_type](autoapi/activemodel/types/whenever/zoned_date_time_type/index.html.md)
+
+
 # autoapi/activemodel/types/whenever/date_type/index.html.md
 
 # activemodel.types.whenever.date_type
@@ -1589,19 +2934,6 @@ behavior, such as transforming or deserializing data.
 [Augmenting Existing Types](https://docs.sqlalchemy.org/en/20/core/custom_types.html#types-typedecorator)
 
 `_types.TypeDecorator.process_bind_param()`
-
-
-# autoapi/activemodel/types/whenever/index.html.md
-
-# activemodel.types.whenever
-
-## Submodules
-
-* [activemodel.types.whenever.date_type](autoapi/activemodel/types/whenever/date_type/index.html.md)
-* [activemodel.types.whenever.instant_type](autoapi/activemodel/types/whenever/instant_type/index.html.md)
-* [activemodel.types.whenever.plain_date_time_type](autoapi/activemodel/types/whenever/plain_date_time_type/index.html.md)
-* [activemodel.types.whenever.time_type](autoapi/activemodel/types/whenever/time_type/index.html.md)
-* [activemodel.types.whenever.zoned_date_time_type](autoapi/activemodel/types/whenever/zoned_date_time_type/index.html.md)
 
 
 # autoapi/activemodel/types/whenever/instant_type/index.html.md
@@ -2535,45 +3867,6 @@ Check if any table in the database has records using Model.count().
 Useful for detecting an empty database state to run operations such as seeding, etc.
 
 
-# autoapi/index.html.md
-
-# API Reference
-
-This page contains auto-generated API reference documentation <sup>[1](#f1)</sup>.
-
-* [activemodel](autoapi/activemodel/index.html.md)
-  * [activemodel.base_model](autoapi/activemodel/base_model/index.html.md)
-  * [activemodel.celery](autoapi/activemodel/celery/index.html.md)
-  * [activemodel.decorators](autoapi/activemodel/decorators/index.html.md)
-  * [activemodel.errors](autoapi/activemodel/errors/index.html.md)
-  * [activemodel.jsonb_snapshot](autoapi/activemodel/jsonb_snapshot/index.html.md)
-  * [activemodel.mixins](autoapi/activemodel/mixins/index.html.md)
-    * [activemodel.mixins.pydantic_json](autoapi/activemodel/mixins/pydantic_json/index.html.md)
-    * [activemodel.mixins.soft_delete](autoapi/activemodel/mixins/soft_delete/index.html.md)
-    * [activemodel.mixins.timestamps](autoapi/activemodel/mixins/timestamps/index.html.md)
-    * [activemodel.mixins.typeid](autoapi/activemodel/mixins/typeid/index.html.md)
-  * [activemodel.pytest](autoapi/activemodel/pytest/index.html.md)
-    * [activemodel.pytest.factories](autoapi/activemodel/pytest/factories/index.html.md)
-    * [activemodel.pytest.plugin](autoapi/activemodel/pytest/plugin/index.html.md)
-    * [activemodel.pytest.transaction](autoapi/activemodel/pytest/transaction/index.html.md)
-    * [activemodel.pytest.truncate](autoapi/activemodel/pytest/truncate/index.html.md)
-  * [activemodel.query_wrapper](autoapi/activemodel/query_wrapper/index.html.md)
-  * [activemodel.session_manager](autoapi/activemodel/session_manager/index.html.md)
-  * [activemodel.types](autoapi/activemodel/types/index.html.md)
-    * [activemodel.types.sqlalchemy_protocol](autoapi/activemodel/types/sqlalchemy_protocol/index.html.md)
-    * [activemodel.types.typeid](autoapi/activemodel/types/typeid/index.html.md)
-    * [activemodel.types.typeid_patch](autoapi/activemodel/types/typeid_patch/index.html.md)
-    * [activemodel.types.whenever](autoapi/activemodel/types/whenever/index.html.md)
-      * [activemodel.types.whenever.date_type](autoapi/activemodel/types/whenever/date_type/index.html.md)
-      * [activemodel.types.whenever.instant_type](autoapi/activemodel/types/whenever/instant_type/index.html.md)
-      * [activemodel.types.whenever.plain_date_time_type](autoapi/activemodel/types/whenever/plain_date_time_type/index.html.md)
-      * [activemodel.types.whenever.time_type](autoapi/activemodel/types/whenever/time_type/index.html.md)
-      * [activemodel.types.whenever.zoned_date_time_type](autoapi/activemodel/types/whenever/zoned_date_time_type/index.html.md)
-  * [activemodel.utils](autoapi/activemodel/utils/index.html.md)
-
-* <a id='f1'>**[1]**</a> Created with [sphinx-autoapi](https://github.com/readthedocs/sphinx-autoapi)
-
-
 # changelog.html.md
 
 # Changelog
@@ -3008,1310 +4301,5 @@ This page contains auto-generated API reference documentation <sup>[1](#f1)</sup
 * add Redis and Postgres services to CI workflow ([b9cb0ba](https://github.com/iloveitaly/activemodel/commit/b9cb0baca6bd46092437552ddf1d317a528983ca))
 * automate tablename generation from camelCase ([193f839](https://github.com/iloveitaly/activemodel/commit/193f839c9ace154e7aaa0a9770400031d0e67cd3))
 * enhance project description and keywords in config ([10c5707](https://github.com/iloveitaly/activemodel/commit/10c570786925fa9d7a397cb6f503b658df00aa4f))
-
-
-# examples.html.md
-
-# Examples
-
-Canonical runnable examples live under [`examples/`](https://github.com/iloveitaly/activemodel/tree/master/examples) and are included here with `literalinclude` so the docs stay in sync with code that CI executes (`just examples`).
-
-## whenever + TypeID + SQLite
-
-End-to-end script: init SQLite, define a TypeID-backed model with a `whenever.PlainDateTime` field, create tables, save, and round-trip.
-
-```python
-from sqlmodel import SQLModel
-from whenever import Instant, PlainDateTime
-
-import activemodel
-from activemodel import BaseModel
-from activemodel.mixins import TypeIDPrimaryKey
-from activemodel.session_manager import get_engine
-
-# Although this looks like it's an absolute path, it is translated into a relative path based on the source location of this file
-activemodel.init("sqlite:///database.db")
-
-
-class User(
-    BaseModel,
-    # wire this model into the DB, without this alembic will not generate a migration
-    table=True,
-):
-    # you can use a different pk type, but why would you?
-    id: str = TypeIDPrimaryKey("user")
-    # PlainDateTime matches SQLite behavior: no timezone support
-    booked_date: PlainDateTime
-
-
-# This magic command enables you to avoid the need to run or manage migrations and just magically creates all the tables in the local database
-SQLModel.metadata.create_all(get_engine())
-
-# SQLite/stdlib datetimes are microsecond-precision; truncate nanoseconds for a clean round-trip
-now_in_sys_time = PlainDateTime(Instant.now().to_system_tz().to_plain().to_stdlib())
-
-user = User(booked_date=now_in_sys_time).save()
-fresh_user = User.one(user.id)
-
-assert fresh_user.booked_date == now_in_sys_time
-```
-
-Run it locally:
-
-```bash
-just examples
-# or: uv run python examples/whenever_typeid_and_sqlite.py
-```
-
-## Advanced Field Types and Configuration
-
-`activemodel` leverages `SQLModel` and `SQLAlchemy` to support complex column types, constraints, and schema configurations.
-
-### Custom SQLAlchemy Types and Datetimes
-
-You can map specific fields to underlying SQLAlchemy types using `sa_type`. This is especially useful for timezone-aware datetimes and advanced PostgreSQL types.
-
-```python
-import sqlalchemy as sa
-from typing import Tuple
-from datetime import datetime
-from sqlmodel import Field
-from activemodel import BaseModel
-from sqlalchemy_postgres_point import PointType
-
-class LocationEvent(BaseModel, table=True):
-    # Timezone-aware datetimes using sa_type
-    booked_datetime: datetime = Field(
-        sa_type=sa.DateTime(timezone=True)  # type: ignore
-    )
-
-    # Custom PostgreSQL Types (e.g. Point)
-    location: Tuple[float, float] | None = Field(
-        default=None,
-        sa_type=PointType
-    )
-```
-
-### Defaults, Exclusions, and Constraints
-
-Control schema visibility and enforce constraints directly within the `Field` definition.
-
-```python
-from sqlmodel import Field
-from activemodel import BaseModel
-
-class Product(BaseModel, table=True):
-    # Require values greater than zero
-    price_cents: int = Field(gt=0)
-
-    # Exclude internal fields from Pydantic schemas (e.g. FastAPI responses)
-    stripe_account_id: str | None = Field(default=None, exclude=True)
-
-    # Define max lengths and index the column
-    status: str = Field(default="active", max_length=100, index=True)
-```
-
-## Structured JSON with Pydantic Models
-
-Using the `PydanticJSONMixin`, you can store complex Pydantic models or lists of models in PostgreSQL `JSONB` columns. The mixin handles serialization and deserialization automatically.
-
-### Single Model Column
-
-```python
-from pydantic import BaseModel as PydanticBaseModel
-from sqlalchemy.dialects.postgresql import JSONB
-from sqlmodel import Field
-from activemodel import BaseModel
-from activemodel.mixins import PydanticJSONMixin, TypeIDMixin, TimestampsMixin
-
-class UserActionAuditData(PydanticBaseModel):
-    ip_address: str
-    build_version: str
-    timestamp: str
-
-class RefundChoice(
-    BaseModel,
-    TimestampsMixin,
-    PydanticJSONMixin,
-    TypeIDMixin("rc"),
-    table=True,
-):
-    chosen_info: UserActionAuditData | None = Field(default=None, sa_type=JSONB)
-    "audit data about the user's choice stored as structured JSON"
-```
-
-### Plain JSON Array with Server Default
-
-For simple arrays of primitives, you can store them directly as JSONB without a Pydantic wrapper. Use `sa_column_kwargs` to set a server-side default so the column is initialized to `[]` at the database level even for rows inserted outside of Python.
-
-```python
-import sqlalchemy as sa
-from sqlalchemy.dialects.postgresql import JSONB
-from sqlmodel import Field
-from activemodel import BaseModel
-from activemodel.mixins import TypeIDMixin
-
-class StreamSession(BaseModel, TypeIDMixin("ss"), table=True):
-    streaming_ip_requests: list[str] = Field(
-        sa_type=JSONB,
-        default_factory=list,
-        sa_column_kwargs={"server_default": sa.text("'[]'")},
-    )
-```
-
-### List of Models Column
-
-You can also store a list of Pydantic models. This is useful for things like transcripts, audit logs, or line items.
-
-```python
-from pydantic import BaseModel as PydanticBaseModel
-from sqlalchemy.dialects.postgresql import JSONB
-from sqlmodel import Field
-from activemodel import BaseModel
-from activemodel.mixins import PydanticJSONMixin, TypeIDMixin
-
-class TranscriptEntry(PydanticBaseModel):
-    speaker: str
-    content: str
-    startTime: int  # in milliseconds
-    endTime: int    # in milliseconds
-
-class AIVisitTranscript(
-    BaseModel,
-    PydanticJSONMixin,
-    TypeIDMixin("ai_vt"),
-    table=True,
-):
-    # The mixin will convert this list of dicts to a list of TranscriptEntry objects
-    transcript_data: list[TranscriptEntry] = Field(sa_type=JSONB)
-```
-
-## Lifecycle Hooks
-
-`activemodel` supports several lifecycle hooks that allow you to execute logic at specific points in a model’s lifecycle.
-
-### Basic Validation and Defaults
-
-```python
-from datetime import datetime, timedelta, timezone
-from activemodel import BaseModel
-from activemodel.mixins import TypeIDMixin, TimestampsMixin
-from sqlmodel import Field
-
-class Screening(BaseModel, TimestampsMixin, TypeIDMixin("scr"), table=True):
-    funding_goal: int = Field(default=0)
-    funding_ending_at: datetime | None = Field(default=None)
-
-    def before_create(self):
-        """Set a default ending date only on creation."""
-        if self.funding_ending_at is None:
-            # plain datetime columns are UTC and reject naive values
-            self.funding_ending_at = datetime.now(timezone.utc) + timedelta(days=30)
-
-    def before_save(self):
-        """Prevent saving invalid data."""
-        if self.funding_goal < 0:
-            raise ValueError("Funding goal must be non-negative.")
-```
-
-### Advanced Hooks: Immutable Fields
-
-You can use `before_save` to enforce immutability or perform complex validations.
-
-```python
-import hashlib
-from activemodel import BaseModel
-from activemodel.mixins import TypeIDMixin
-from sqlmodel import Field
-
-def hash_prompt(prompt: str) -> str:
-    return hashlib.sha256(prompt.encode()).hexdigest()
-
-class LLMResponse(BaseModel, TypeIDMixin("llr"), table=True):
-    prompt: str
-    prompt_hash: str | None = Field(default=None, nullable=False)
-
-    def before_save(self):
-        new_hash = hash_prompt(self.prompt)
-
-        # Enforce that the prompt cannot be changed once saved
-        if self.prompt_hash and self.prompt_hash != new_hash:
-            raise ValueError("Prompts should never be modified once they are cached")
-
-        self.prompt_hash = new_hash
-```
-
-## Factories with Polyfactory
-
-`activemodel` integrates with [polyfactory](https://polyfactory.litestar.dev/) via `ActiveModelFactory`. This is powerful for generating complex, related test data automatically.
-
-### Complex Data Generation and Datetimes
-
-Factories can use `BaseFactory.__faker__` for generating rich mock data and dynamic values using `Use`. We also recommend utilizing robust datetime libraries like `whenever` for generating timestamps.
-
-```python
-from polyfactory import BaseFactory, Use
-from whenever import Instant
-from activemodel.pytest.factories import ActiveModelFactory
-from app.models.user import User
-
-class UserFactory(ActiveModelFactory[User]):
-    # Static defaults
-    status = "active"
-
-    # Using Faker for random structured data
-    name = BaseFactory.__faker__.name
-    email = BaseFactory.__faker__.email
-
-    # Using Use() to execute a function dynamically for each build
-    # Combining with `whenever` for timezone-aware datetimes
-    last_active_at = Use(
-        lambda: Instant.now().to_system_tz().add(days=-5).to_stdlib()
-    )
-```
-
-### Recursive Factory Dependencies
-
-You can use `post_build` to automatically create and associate related models if they aren’t provided.
-
-```python
-from activemodel.pytest.factories import ActiveModelFactory
-from app.models.order import TicketReservationOrder
-
-class TicketReservationOrderFactory(ActiveModelFactory[TicketReservationOrder]):
-    """
-    Advanced factory that automatically handles recursive dependencies.
-    """
-    ticket_count = 1
-
-    @classmethod
-    def post_build(cls, model):
-        """
-        Automatically ensure the order has a Distribution and a Screening.
-        """
-        if not model.distribution_id:
-            # Recursively use another factory
-            from .distribution import DistributionFactory
-            model.distribution = DistributionFactory.save()
-            model.distribution_id = model.distribution.id
-
-        if not model.screening_id:
-            # Create a screening associated with the same distribution
-            from .screening import ScreeningFactory
-            model.screening = ScreeningFactory.save(
-                distribution_id=model.distribution_id
-            )
-            model.screening_id = model.screening.id
-
-        # Always save the model at the end of post_build in an ActiveModelFactory
-        return model.save()
-```
-
-### Complex Post-Save Logic
-
-Use `post_save` for actions that require the record to already have an ID or for complex side effects.
-
-```python
-class FullyFundedScreeningFactory(ActiveModelFactory[Screening]):
-    @classmethod
-    def post_save(cls, model):
-        """
-        After creating a screening, automatically create enough
-        paid orders to reach the funding goal.
-        """
-        from .order import TicketReservationOrderFactory
-
-        ticket_count = 10
-        for _ in range(ticket_count):
-            TicketReservationOrderFactory.save(
-                screening_id=model.id,
-                status="paid"
-            )
-
-        # Refresh to ensure any computed fields/relationships are updated
-        return model.refresh()
-```
-
-## Standard Model Example
-
-A typical model combining common mixins:
-
-```python
-from activemodel import BaseModel
-from activemodel.mixins import (
-    PydanticJSONMixin,
-    SoftDeletionMixin,
-    TimestampsMixin,
-    TypeIDMixin,
-)
-from activemodel.types import TypeIDType
-from sqlmodel import Field, Relationship
-
-class Partner(
-    BaseModel,
-    TimestampsMixin,
-    SoftDeletionMixin,
-    TypeIDMixin("prt"),
-    table=True,
-):
-    """
-    Comprehensive model example with TypeID, Timestamps, and Soft Delete.
-    """
-    name: str = Field(nullable=False)
-    slug: str = Field(nullable=False, unique=True)
-
-    # Using foreign_key() helper for clean relationship definitions
-    doctor_id: TypeIDType = Doctor.foreign_key()
-    doctor: Doctor = Relationship()
-```
-
-
-# getting-started.html.md
-
-[![Release Notes](https://img.shields.io/github/release/iloveitaly/activemodel)](https://github.com/iloveitaly/activemodel/releases)
-[![Downloads](https://static.pepy.tech/badge/activemodel/month)](https://pepy.tech/project/activemodel)
-![GitHub CI Status](https://github.com/iloveitaly/activemodel/actions/workflows/build_and_publish.yml/badge.svg)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-
-# ActiveModel: ORM Wrapper for SQLModel
-
-No, this isn’t *really* [ActiveModel](https://guides.rubyonrails.org/active_model_basics.html). It’s just a wrapper around SQLModel that provides a ActiveRecord-like interface.
-
-SQLModel is *not* an ORM. It’s a SQL query builder and a schema definition tool. This drives me nuts because the developer ergonomics are terrible because of this.
-
-This package provides a thin wrapper around SQLModel that provides a more ActiveRecord-like interface with things like:
-
-* **ActiveRecord-style Query & Persistence API**: Fluent methods like `save()`, `where()`, `find_or_create_by()`, and `upsert()` for intuitive database operations.
-* **Implicit Session Management**: Automatically handles database sessions, eliminating boilerplate and making database interactions feel “magic”.
-* **Stripe-style IDs (TypeID)**: Native support for type-safe, prefixed, and sortable UUIDs with a built-in `TypeIDPrimaryKey`.
-* **whenever datetime types**: Optional integration for `whenever.Instant`, `whenever.PlainDateTime`, and `whenever.ZonedDateTime` as first-class field annotations.
-* **Timestamp Column Mixins**: Standard `created_at` and `updated_at` tracking out of the box.
-* **Lifecycle Hooks**: Rails-style callbacks like `before_save`, `after_create`, and `around_delete`.
-* **Automatic DB Comments**: Syncs class and field-level docstrings directly to database table and column comments for better self-documentation.
-* **Soft Deletion**: Easily mark records as deleted with a `deleted_at` timestamp using the `SoftDeletionMixin`.
-* **Smart Table & Constraint Naming**: Consistent snake_case table names and standardized naming conventions for indexes and constraints.
-* **Pytest Integration**: Built-in fixtures, database cleanup strategies, and factory integration for robust testing.
-
-## Installation
-
-```bash
-uv add activemodel
-```
-
-## Getting Started
-
-First, setup your DB:
-
-```python
-import activemodel
-activemodel.init("sqlite:///database.db")
-```
-
-Create models:
-
-```python
-from activemodel import BaseModel
-from activemodel.mixins import TimestampsMixin
-from activemodel.types.typeid import TypeIDPrimaryKey
-from typeid import TypeID
-
-class User(BaseModel, TimestampsMixin, table=True):
-    id: TypeID = TypeIDPrimaryKey("user")
-    a_field: str
-```
-
-You’ll need to create the models in the DB. Alembic is the best way to do it, but you can cheat as well:
-
-```python
-from sqlmodel import SQLModel
-
-SQLModel.metadata.create_all(get_engine())
-
-# now you can create a user! without managing sessions!
-User(a_field="a").save()
-```
-
-Maybe you like JSON:
-
-```python
-from sqlalchemy.dialects.postgresql import JSONB
-from pydantic import BaseModel as PydanticBaseModel
-
-from activemodel import BaseModel
-from activemodel.mixins import PydanticJSONMixin, TimestampsMixin
-from activemodel.types.typeid import TypeIDPrimaryKey
-from typeid import TypeID
-
-class SubObject(PydanticBaseModel):
-    name: str
-    value: int
-
-class User(BaseModel, TimestampsMixin, PydanticJSONMixin, table=True):
-    id: TypeID = TypeIDPrimaryKey("user")
-    list_field: list[SubObject] = Field(sa_type=JSONB)
-    profile: SubObject = Field(sa_type=JSONB)
-```
-
-`PydanticJSONMixin` automatically rehydrates raw JSON from the database back into the annotated Pydantic types on load and refresh.
-
-It also tracks in-place mutations automatically — no need to call `flag_modified` manually:
-
-```python
-user = User.one("user_123")
-
-# scalar field: mutating a nested attribute is detected automatically
-user.profile.name = "new name"
-user.save()  # persists without flag_modified
-
-# list field: all mutation methods trigger dirty tracking
-user.list_field.append(SubObject(name="new", value=1))
-user.list_field[0].name = "updated"
-user.save()  # persists
-```
-
-Supported field annotations:
-
-- `SubModel`
-- `SubModel | None`
-- `list[SubModel]`
-- `list[SubModel] | None`
-
-Raw `dict`, `dict[...]`, `list[dict]`, and top-level primitive list fields such as
-`list[str]` and `list[int]` stay as plain Python containers on
-load and refresh, but their in-place mutations are also tracked automatically.
-
-Ambiguous unions like `SubModel | dict | None` are left as raw JSON since there is no unambiguous way to rehydrate them.
-
-As with standard Pydantic, a raw `dict` will never compare equal to a model instance — use `.model_dump()` if you need dict comparison.
-
-You’ll probably want to query the model. Look ma, no sessions!
-
-```python
-User.where(id="user_123").all()
-
-# or, even better, for this case
-User.one("user_123")
-```
-
-Magically creating sessions for DB operations is one of the main problems this project tackles. Even better, you can set
-a single session object to be used for all DB operations. This is helpful for DB transactions, [specifically rolling back
-DB operations on each test.](pytest.html.md)
-
-## Usage
-
-### Lifecycle Hooks
-
-`BaseModel` supports a small Rails-style lifecycle hook system.
-
-The implemented hooks today are:
-
-* Create/update: `before_create`, `after_create`, `before_update`, `after_update`, `before_save`, `after_save`, `around_save`
-* Delete: `before_delete`, `after_delete`, `around_delete`
-* Read: `after_find`, `after_initialize`
-
-Hook methods are optional. If a method with one of those names exists on the model, ActiveModel will call it at the appropriate time.
-
-```python
-from contextlib import contextmanager
-
-from activemodel import BaseModel
-
-
-class User(BaseModel, table=True):
-    id: int | None = Field(default=None, primary_key=True)
-    email: str
-
-    def before_save(self):
-        self.email = self.email.strip().lower()
-
-    def after_find(self):
-        print(f"loaded user {self.id}")
-
-    def after_initialize(self):
-        print(f"initialized user {self.id}")
-
-    @contextmanager
-    def around_save(self):
-        print("before save")
-        yield
-        print("after save")
-```
-
-Some important semantics:
-
-* `after_initialize` runs on plain construction, so `User(email="a@example.com")` will trigger it even before the record is saved.
-* Database-backed finder/query loads run `after_find` and then `after_initialize`.
-* `after_find` is not called for plain construction.
-* `find_or_initialize_by()` follows the Rails-style split: the existing-record path runs `after_find` then `after_initialize`, while the new-instance path only runs `after_initialize`.
-* `around_save` and `around_delete` must be context managers.
-
-Current ordering is:
-
-* Create: `before_create -> before_save -> around_save -> after_create -> after_save`
-* Update: `before_update -> before_save -> around_save -> after_update -> after_save`
-* Delete: `before_delete -> around_delete -> after_delete`
-* DB load: `after_find -> after_initialize`
-* Plain construction: `after_initialize`
-
-There is one important scope limit to know about:
-
-* `refresh()` does **not** currently replay Rails-style read callbacks. It refreshes the object from the database, but it does not currently trigger `after_find` / `after_initialize` the way Rails `reload` effectively does.
-
-Also note that `after_find` / `after_initialize` only run for model instances. Lower-level query paths that return `None`, counts, scalars, or raw SQLAlchemy result objects are outside that contract.
-
-### Integrating Alembic
-
-Detailed instructions on how to integrate Alembic into your project can be found in the [Alembic Integration](https://iloveitaly.github.io/activemodel/alembic.html) documentation.
-
-### Query Wrapper
-
-This tool is added to all `BaseModel`s and makes it easy to write SQL queries. Some examples:
-
-### Easy Database Sessions
-
-I hate the idea f
-
-* Behavior should be intuitive and easy to understand. If you run `save()`, it should save, not stick the save in a transaction.
-* Don’t worry about dead sessions. This makes it easy to lazy-load computed properties and largely eliminates the need to think about database sessions.
-
-There are a couple of thorny problems we need to solve for here:
-
-* In-memory fastapi servers are not the same as a uvicorn server, which is threaded *and* uses some sort of threadpool model for handling async requests. I don’t claim to understand the entire implementation. For global DB session state (a) we can’t use global variables (b) we can’t use thread-local variables.iset
-
-https://github.com/tomwojcik/starlette-context
-
-### Example SQLAlchemy Queries
-
-* Conditional: `Scrape.select().where(Scrape.id < last_scraped.id).all()`
-* Equality: `MenuItem.select().where(MenuItem.menu_id == menu.id).all()`
-* `IN` example: `CanonicalMenuItem.select().where(col(CanonicalMenuItem.id).in_(canonized_ids)).all()`
-* Compound where query: `User.where((User.last_active_at != None) & (User.last_active_at > last_24_hours)).count()`
-* How to select a field in a JSONB column: `str(HostScreeningOrder.form_data["email"].as_string())`
-* JSONB where clause: `Screening.where(Screening.theater_location['name'].astext.ilike('%AMC%'))`
-
-### SQLModel Internals
-
-SQLModel & SQLAlchemy are tricky. Here are some useful internal tricks:
-
-* `__sqlmodel_relationships__` is where any `RelationshipInfo` objects are stored. This is used to generate relationship fields on the object.
-* `inspect(type(self)).relationships['distribution']` to inspect a specific generated relationship object
-* `ModelClass.relationship_name.property.local_columns`
-* Get cached fields from a model `object_state(instance).dict.get(field_name)`
-* Set the value on a field, without marking it as dirty `attributes.set_committed_value(instance, field_name, val)`
-* Is a model dirty `instance_state(instance).modified`
-* `select(Table).outerjoin??` won’t work in a ipython session, but `Table.__table__.outerjoin??` will. `__table__` is a reference to the underlying SQLAlchemy table record.
-* `get_engine().pool.stats()` is helpful for inspecting connection pools and limits\\
-
-### whenever Datetime Types
-
-[whenever](https://github.com/ariebovenberg/whenever) is a modern, type-safe datetime library for Python. Install the optional integration:
-
-```bash
-uv add activemodel[extras]
-```
-
-Once installed, you can use `whenever.Instant`, `whenever.PlainDateTime`, and `whenever.ZonedDateTime` directly as field type annotations — no `sa_type=` needed:
-
-```python
-from whenever import Instant, PlainDateTime, ZonedDateTime
-from activemodel import BaseModel
-from activemodel.types.typeid import TypeIDPrimaryKey
-from typeid import TypeID
-
-class Event(BaseModel, table=True):
-    id: TypeID = TypeIDPrimaryKey("event")
-    triggered_at: Instant | None = None
-    local_time: PlainDateTime | None = None
-    scheduled_at: ZonedDateTime | None = None
-```
-
-`PlainDateTime` is stored as a naive `TIMESTAMP` / `DATETIME` value and round-trips as a local date-time without timezone information. On databases with native timezone-aware timestamp support, `Instant` and `ZonedDateTime` are stored as `TIMESTAMP WITH TIME ZONE` values. `Instant` round-trips exactly. `ZonedDateTime` preserves the UTC moment but not the original IANA timezone name (the DB stores the UTC offset at write time).
-
-SQLite does not store timezone information in its datetime columns. If you use `whenever` fields with SQLite, make sure the environment writing and reading those values is configured with the server timezone semantics you expect. In practice, that means SQLite is best suited for local development or test scenarios where you control the process timezone behavior.
-
-They also work in plain Pydantic response models without any extra setup, since `whenever` has built-in Pydantic v2 support:
-
-```python
-from pydantic import BaseModel as PydanticBaseModel
-from whenever import Instant
-
-class EventResponse(PydanticBaseModel):
-    id: str
-    triggered_at: Instant
-```
-
-### TypeID
-
-I’m a massive fan of Stripe-style prefixed UUIDs. [There’s an excellent project](https://github.com/jetify-com/typeid)
-that defined a clear spec for these IDs. I’ve used the python implementation of this spec and developed a clean integration
-with SQLModel that plays well with fastapi as well.
-
-Here’s an example of defining a relationship:
-
-```python
-import uuid
-
-from activemodel import BaseModel
-from activemodel.types import TypeIDType
-from activemodel.types.typeid import TypeIDPrimaryKey
-from sqlmodel import Field, Relationship
-from typeid import TypeID
-
-from .patient import Patient
-
-class Appointment(BaseModel, table=True):
-    id: TypeID = TypeIDPrimaryKey("appointment")
-    # `foreign_key` is a activemodel method to generate the right `Field` for the relationship
-    # TypeIDType is really important here for fastapi serialization
-    doctor_id: TypeIDType = Doctor.foreign_key()
-    doctor: Doctor = Relationship()
-```
-
-Here’s how to get the prefix associated with a given field:
-
-```python
-model_class.__model__.model_fields["field_name"].sa_column.type.prefix
-```
-
-## Limitations
-
-### Validation
-
-SQLModel does not currently support pydantic validations (when `table=True`). This is very surprising, but is actually the intended functionality:
-
-* https://github.com/fastapi/sqlmodel/discussions/897
-* https://github.com/fastapi/sqlmodel/pull/1041
-* https://github.com/fastapi/sqlmodel/issues/453
-* https://github.com/fastapi/sqlmodel/issues/52#issuecomment-1311987732
-
-For validation:
-
-* When consuming API data, use a separate shadow model to validate the data with `table=False` and then inherit from that model in a model with `table=True`.
-* When validating ORM data, use SQL Alchemy hooks.
-
-<!--
-
-This looks neat
-https://github.com/DarylStark/my_data/blob/a17b8b3a8463b9953821b89fee895e272f94d2a4/src/my_model/model.py#L155
-        schema_extra={
-            'pattern': r'^[a-z0-9_\\-\\.]+\\@[a-z0-9_\\-\\.]+\\.[a-z\\.]+$'
-        },
-
-extra constraints
-
-https://github.com/DarylStark/my_data/blob/a17b8b3a8463b9953821b89fee895e272f94d2a4/src/my_model/model.py#L424C1-L426C6
--->
-
-## Development
-
-Watch out for subtle differences across pydantic versions. There’s some sneaky type inspection stuff in `PydanticJSONMixin`
-that will break in subtle ways if the python, pydantic, etc versions don’t match.
-
-```python
-import pydantic
-print(pydantic.VERSION)
-import sys
-print(sys.version)
-```
-
-## Related Projects
-
-* https://github.com/woofz/sqlmodel-basecrud
-* https://github.com/0xthiagomartins/sqlmodel-controller
-* https://github.com/litestar-org/advanced-alchemy
-* https://github.com/dialoguemd/fastapi-sqla
-
-## Inspiration
-
-* https://github.com/peterdresslar/fastapi-sqlmodel-alembic-pg
-* [Albemic instructions](https://github.com/fastapi/sqlmodel/pull/899/files)
-* https://github.com/fastapiutils/fastapi-utils/
-* https://github.com/fastapi/full-stack-fastapi-template
-* https://github.com/DarylStark/my_data/
-* https://github.com/petrgazarov/FastAPI-app/tree/main/fastapi_app
-
-## Upstream Changes
-
-- <input class="task-list-item-checkbox" disabled="disabled" type="checkbox">https://github.com/fastapi/sqlmodel/pull/1293
-
----
-
-*This project was created from [iloveitaly/python-package-template](https://github.com/iloveitaly/python-package-template)*
-
-
-# mutation-tracking.html.md
-
-# Automatic JSONB Mutation Tracking
-
-`activemodel` uses a serialize-and-compare strategy to detect in-place JSON mutations.
-
-After SQLAlchemy loads or refreshes a model instance, each tracked JSON field is serialized
-to a canonical JSON string and stored as a snapshot. Right before commit, the current value
-is serialized again and compared against that snapshot. If the serialized values differ,
-`activemodel` calls SQLAlchemy’s `flag_modified(...)` so the column is included in the
-`UPDATE`.
-
-This gives you ActiveRecord-style dirty tracking for complex JSON objects (either plain old py objects or Pydantic objects) without having to remember `flag_modified()` every time you mutate a nested attribute.
-
-## What Is Tracked
-
-The tracking layer currently covers:
-
-* Pydantic-backed JSON fields such as `SubModel`, `SubModel | None`, `list[SubModel]`, and `list[SubModel] | None`
-* raw `dict` fields
-* typed `dict[...]` fields
-* `list[dict]` fields
-* top-level primitive lists such as `list[str]`, `list[int]`, `list[float]`, and `list[bool]`
-
-Rehydration is narrower than mutation tracking.
-
-`PydanticJSONMixin` only rehydrates supported Pydantic annotations back into model objects on
-load and refresh. Raw `dict` values and supported raw `list[...]` values stay as plain Python
-containers, but they still participate in snapshot-based mutation tracking.
-
-## How It Works
-
-1. a row is loaded or refreshed
-2. supported Pydantic fields are rehydrated back into Pydantic objects
-3. each tracked JSON field is serialized into a stable JSON string snapshot
-4. before commit, the current value is serialized again
-5. if the serialized value changed, the field is marked dirty with `flag_modified(...)`
-
-This is why in-place changes like `model.profile.name = "updated"` and
-`model.settings["theme"] = "dark"` can persist even though SQLAlchemy would not normally see
-those nested mutations.
-
-## Pydantic Example
-
-```python
-from pydantic import BaseModel as PydanticBaseModel
-from sqlalchemy.dialects.postgresql import JSONB
-from sqlmodel import Field
-
-from activemodel import BaseModel
-from activemodel.mixins import PydanticJSONMixin, TypeIDMixin
-
-
-class AuditEntry(PydanticBaseModel):
-    actor: str
-    action: str
-
-
-class UserRecord(
-    BaseModel,
-    PydanticJSONMixin,
-    TypeIDMixin("usr"),
-    table=True,
-):
-    profile: AuditEntry = Field(sa_type=JSONB)
-
-
-record = UserRecord.one("usr_123")
-record.profile.action = "updated"
-record.save()
-```
-
-The nested attribute mutation is detected automatically on commit.
-
-## Raw Dict Example
-
-```python
-from sqlalchemy.dialects.postgresql import JSONB
-from sqlmodel import Field
-
-from activemodel import BaseModel
-from activemodel.mixins import PydanticJSONMixin, TypeIDMixin
-
-
-class FeatureFlags(
-    BaseModel,
-    PydanticJSONMixin,
-    TypeIDMixin("flag"),
-    table=True,
-):
-    settings: dict[str, str] = Field(sa_type=JSONB)
-
-
-record = FeatureFlags.one("flag_123")
-record.settings["theme"] = "dark"
-record.save()
-```
-
-`settings` stays a plain `dict`, but the in-place key mutation is still detected and persisted.
-
-## List Of Dicts Example
-
-```python
-from sqlalchemy.dialects.postgresql import JSONB
-from sqlmodel import Field
-
-from activemodel import BaseModel
-from activemodel.mixins import PydanticJSONMixin, TypeIDMixin
-
-
-class WebhookLog(
-    BaseModel,
-    PydanticJSONMixin,
-    TypeIDMixin("wh"),
-    table=True,
-):
-    deliveries: list[dict[str, str]] = Field(sa_type=JSONB)
-
-
-log = WebhookLog.one("wh_123")
-log.deliveries.append({"status": "ok", "provider": "stripe"})
-log.save()
-```
-
-Top-level `list[dict]` payloads are tracked, including list mutation methods and nested dict
-item updates.
-
-## Scope Limits
-
-The current implementation intentionally does not try to support every possible JSON type shape.
-
-Notably out of scope:
-
-* ambiguous unions such as `SubModel | dict | None`
-* tuple-shaped JSON payloads
-* nested list shapes such as `list[list[SubModel]]`
-
-Those constraints keep rehydration rules predictable and avoid heuristic coercion.
-
-## Key API References
-
-The best entry points are the methods and functions that explain the behavior directly in their
-docstrings:
-
-* [`activemodel.jsonb_snapshot.snapshot_json_fields()`](autoapi/activemodel/jsonb_snapshot/index.html.md#activemodel.jsonb_snapshot.snapshot_json_fields)
-* [`activemodel.jsonb_snapshot.detect_json_mutations()`](autoapi/activemodel/jsonb_snapshot/index.html.md#activemodel.jsonb_snapshot.detect_json_mutations)
-* [`activemodel.jsonb_snapshot.register_before_commit_listener()`](autoapi/activemodel/jsonb_snapshot/index.html.md#activemodel.jsonb_snapshot.register_before_commit_listener)
-* `activemodel.mixins.pydantic_json.PydanticJSONMixin.__transform_dict_to_pydantic__()`
-* [`activemodel.mixins.pydantic_json.PydanticJSONMixin.has_json_mutations()`](autoapi/activemodel/mixins/pydantic_json/index.html.md#activemodel.mixins.pydantic_json.PydanticJSONMixin.has_json_mutations)
-
-If you want the exact implementation details, the module-level docs in
-[`activemodel.jsonb_snapshot`](autoapi/activemodel/jsonb_snapshot/index.html.md#module-activemodel.jsonb_snapshot) and [`activemodel.mixins.pydantic_json`](autoapi/activemodel/mixins/pydantic_json/index.html.md#module-activemodel.mixins.pydantic_json) are the
-most direct place to read next.
-
-
-# pytest.html.md
-
-# Pytest Integration
-
-`activemodel` provides comprehensive testing utilities to manage database state and model factories during tests.
-
-## Configuration
-
-You can configure which tables are preserved (not truncated) when using the truncation reset strategy.
-
-### `activemodel_preserve_tables`
-
-This option specifies a list of tables to keep during database truncation. The `alembic_version` table is always preserved by default.
-
-**pytest.ini**:
-
-```ini
-[pytest]
-activemodel_preserve_tables = alembic_version,zip_codes,seed_data
-```
-
-**pyproject.toml**:
-
-```toml
-[tool.pytest.ini_options]
-activemodel_preserve_tables = [
-  "alembic_version",
-  "zip_codes",
-  "seed_data",
-]
-```
-
-## Database Reset Strategies
-
-Testing database-backed applications requires a reliable way to reset the database between tests. `activemodel` supports two main strategies.
-
-### Transaction Reset (Recommended)
-
-The most efficient way to reset the database is to wrap each test in a transaction and roll it back. This is provided by the `database_reset_transaction` function.
-
-To use this, create an autouse fixture in your `conftest.py`:
-
-```python
-import pytest
-from activemodel.pytest import database_reset_transaction
-
-@pytest.fixture(scope="function", autouse=True)
-def db_reset():
-    yield from database_reset_transaction()
-```
-
-This strategy ensures that any changes made during the test are never committed. **Crucially**, `BaseModel.save()` and `ActiveModelFactory.save()` will automatically use this transaction’s session, so you don’t need to manually manage sessions in your tests.
-
-### Truncation Reset
-
-In scenarios where transactions aren’t suitable (e.g., integration tests where code runs in a separate process or manages its own transactions), use the truncation strategy.
-
-```python
-import pytest
-from activemodel.pytest import database_reset_truncate
-
-@pytest.fixture(scope="function", autouse=True)
-def db_reset(pytestconfig):
-    database_reset_truncate(pytest_config=pytestconfig)
-```
-
-### Hybrid Strategy (Integration + Unit)
-
-For complex projects, you may want to use transactions for speed in unit tests but truncation for reliability in integration tests. Here is a recommended pattern:
-
-```python
-from pathlib import Path
-import pytest
-from activemodel.pytest import database_reset_transaction, database_reset_truncate
-
-def is_integration_test(request):
-    return "integration" in str(request.node.path)
-
-@pytest.fixture(scope="function", autouse=True)
-def db_reset(request):
-    if is_integration_test(request):
-        database_reset_truncate(pytest_config=request.config)
-        yield
-    else:
-        yield from database_reset_transaction()
-```
-
-## Fixtures
-
-The `activemodel` plugin provides several fixtures out of the box.
-
-### `db_session`
-
-Provides a database session for the duration of a test. While models and factories use the global session automatically, `db_session` is useful for manual queries or assertions.
-
-```python
-def test_user_creation(db_session):
-    user = User(email="test@example.com").save()
-    # db_session is already configured to point to the test transaction
-    count = db_session.query(User).count()
-    assert count == 1
-```
-
-### `db_truncate_session`
-
-When using the truncation strategy, models created by factories are often detached from any active session. `db_truncate_session` fixes this by setting a global session that factories will use, keeping objects attached and navigable.
-
-## Best Practices
-
-### Session Initialization
-
-Ensure that your database is initialized **before** the tests run, and that application modules (especially models) are not imported until the environment is set to `test`.
-
-```python
-# conftest.py
-import os
-os.environ["PYTHON_ENV"] = "test"
-
-import activemodel
-import my_app.models 
-
-def pytest_sessionstart(session):
-    activemodel.init("postgresql://...")
-    # Initial cleanup of any cruft from previous failed runs
-    database_reset_truncate(pytest_config=session.config)
-```
-
-### Factory Persistence
-
-Always prefer `Factory.save()` over `Factory.build()` when testing database interactions. `ActiveModelFactory` ensures the object is persisted and then refreshed so that all attributes (like autogenerated IDs or timestamps) are available.
-
-## Factory Integration
-
-`activemodel` includes built-in support for [polyfactory](https://github.com/litestar-org/polyfactory) to make generating test data easy.
-
-### `ActiveModelFactory`
-
-The `ActiveModelFactory` automatically handles persistence and session management.
-
-```python
-from activemodel.pytest.factories import ActiveModelFactory
-from my_app.models import User
-
-class UserFactory(ActiveModelFactory[User]):
-    __model__ = User
-
-def test_something():
-    # Builds and saves the model to the database
-    user = UserFactory.save(email="custom@example.com")
-```
-
-Key features of `ActiveModelFactory`:
-
-* **Automatic Saving**: `Factory.save()` persists the model using the current test session.
-* **Relationship Handling**: Includes hooks to intelligently handle or ignore relationship fields and primary keys during generation.
-* **Lifecycle Support**: Works seamlessly with `activemodel` lifecycle hooks.
-
-## Reference Implementation
-
-For a complete, real-world example of how to configure `activemodel` with Pytest for both unit and integration (browser-based) tests, see the [python-starter-template](https://github.com/iloveitaly/python-starter-template).
-
-
-# sql-logging.html.md
-
-# SQL Logging
-
-Configure SQL logging through `engine_options` when you initialize `activemodel`.
-
-`activemodel` passes `engine_options` straight through to `sqlmodel.create_engine()`, so the standard SQLAlchemy logging flags work as expected.
-
-## Log SQL Statements
-
-Set `echo=True` to print SQL statements emitted by the engine.
-
-```python
-import activemodel
-
-activemodel.init(
-    "postgresql://user:password@localhost:5432/app",
-    engine_options={"echo": True},
-)
-```
-
-## Log Pool Activity Too
-
-Set both `echo` and `echo_pool` if you also want connection pool checkout and return activity in the logs.
-
-```python
-import activemodel
-
-activemodel.init(
-    "postgresql://user:password@localhost:5432/app",
-    engine_options={
-        "echo": True,
-        "echo_pool": True,
-    },
-)
-```
-
-## Reuse Existing Engine Configuration
-
-Because `engine_options` maps directly to SQLAlchemy engine keyword arguments, you can keep your logging settings alongside the rest of your engine configuration.
-
-```python
-import activemodel
-
-activemodel.init(
-    "postgresql://user:password@localhost:5432/app",
-    engine_options={
-        "echo": True,
-        "echo_pool": True,
-        "pool_pre_ping": True,
-        "pool_size": 10,
-        "max_overflow": 20,
-    },
-)
-```
-
-See the SQLAlchemy engine docs for the full list of supported options.
-
-
-# typeid.html.md
-
-# TypeID
-
-`activemodel` includes first-class support for [TypeIDs](https://github.com/jetpack-io/typeid) — type-safe, globally unique identifiers with a human-readable prefix (e.g. `user_01h45ytscbebyvny4gc8cr8ma2`).
-
-## Primary Key
-
-Use `TypeIDPrimaryKey` with a `TypeIDField` annotation to define a typed primary key:
-
-```python
-from typing import Literal
-from typeid import TypeID
-from activemodel import BaseModel
-from activemodel.mixins import TypeIDField, TypeIDPrimaryKey
-
-class User(BaseModel, table=True):
-    id: TypeIDField[Literal["user"]] = TypeIDPrimaryKey("user")
-```
-
-The `Literal["user"]` annotation gives static type-checking of the prefix. Each prefix must be unique within a process — defining two models with the same prefix raises an `AssertionError` at class definition time.
-
-## Foreign Keys
-
-Use `Model.foreign_key()` to wire up a FK column. Annotate with `TypeID` (not `TypeIDType`):
-
-```python
-from typing import Literal
-from typeid import TypeID
-from activemodel import BaseModel
-from activemodel.mixins import TypeIDField, TypeIDPrimaryKey
-from sqlmodel import Relationship
-
-class Distribution(BaseModel, table=True):
-    id: TypeIDField[Literal["dst"]] = TypeIDPrimaryKey("dst")
-    name: str
-
-class Screening(BaseModel, table=True):
-    id: TypeIDField[Literal["scr"]] = TypeIDPrimaryKey("scr")
-    distribution_id: TypeID = Distribution.foreign_key(index=True)
-    distribution: Distribution = Relationship()
-```
-
-`foreign_key()` defaults to `nullable=False` and accepts any `Field` kwargs (`index`, `nullable`, etc.).
-
-## Prefix Enforcement
-
-For FK fields that must carry a specific prefix — such as self-referential foreign keys — use `sa_type=TypeIDType(prefix="...")`. The annotation stays as `TypeID`:
-
-```python
-from typeid import TypeID
-from activemodel import BaseModel
-from activemodel.mixins import TypeIDField, TypeIDPrimaryKey
-from activemodel.types import TypeIDType
-from sqlmodel import Field
-
-class Screening(BaseModel, table=True):
-    id: TypeIDField[Literal["scr"]] = TypeIDPrimaryKey("scr")
-    merged_into_screening_id: TypeID | None = Field(
-        default=None,
-        sa_type=TypeIDType(prefix="scr"),  # type: ignore
-    )
-```
-
-`TypeIDType` appears only in `sa_type=`, never as the field annotation. Assigning a TypeID with the wrong prefix raises `TypeIDValidationError`.
-
-## Raw Polymorphic References
-
-Use `TypeIDType.raw()` when a field can reference objects of multiple different types (and thus different TypeID prefixes). The field accepts TypeIDs of any prefix on write, but only the underlying UUID is persisted — on read it returns a plain `UUID` with no prefix attached.
-
-```python
-from uuid import UUID
-from typing import Literal
-from typeid import TypeID
-from activemodel import BaseModel
-from activemodel.mixins import TypeIDPrimaryKey
-from activemodel.types import TypeIDType
-from sqlmodel import Field
-
-class Event(BaseModel, table=True):
-    id: TypeIDField[Literal["event"]] = TypeIDPrimaryKey("event")
-    originating_id: UUID | None = Field(
-        default=None,
-        index=True,
-        sa_type=TypeIDType.raw(),
-    )
-```
-
-The field accepts `TypeID` objects, TypeID strings (`"prefix_xxx"`), stdlib `UUID`, and bare UUID strings on write. Because the field reads back as a stdlib `UUID` while TypeID objects are not directly comparable to `UUID`, use `.bytes` for comparisons:
-
-```python
-assert event.originating_id.bytes == some_typeid.uuid_bytes
-```
-
-Raw fields emit `{"type": "string", "format": "uuid"}` in the OpenAPI schema (not `typeid`).
-
-## Looking Up Records
-
-`Model.get()` accepts any of these equivalent forms:
-
-```python
-User.get(user_id)           # TypeID instance
-User.get(str(user_id))      # TypeID string, e.g. "user_01h45y..."
-User.get(user_id.uuid)      # uuid_utils.UUID
-User.get(uuid_obj)          # stdlib UUID
-User.get("01h45y...")       # bare UUID string
-```
-
-## Pydantic / OpenAPI
-
-Prefixed TypeID fields emit `{"type": "string", "format": "typeid"}` in the OpenAPI schema. Pydantic accepts both `TypeID` instances and plain strings (coerced via `TypeID.from_string`). In Python mode, `model_dump()` preserves `TypeID` objects; in JSON mode (`model_dump(mode="json")` or `model_dump_json()`), they serialize to their string representation.
-
-
-# whenever.html.md
-
-# whenever Integration
-
-`activemodel` has built-in support for the [`whenever`](https://github.com/ariebovenberg/whenever) datetime library. Five types are supported:
-
-| whenever type   | SQLAlchemy column type        | Notes                                         |
-|-----------------|-------------------------------|-----------------------------------------------|
-| `Instant`       | `TIMESTAMP WITH TIME ZONE`    | UTC-normalized point in time                  |
-| `ZonedDateTime` | `TIMESTAMP WITH TIME ZONE`    | IANA timezone name is not preserved in the DB |
-| `PlainDateTime` | `TIMESTAMP WITHOUT TIME ZONE` | No timezone; matches SQLite/naive datetime    |
-| `Date`          | `DATE`                        | Calendar date with no time component          |
-| `Time`          | `TIME`                        | Time of day with no date or timezone          |
-
-## Defining fields on a model
-
-Import and annotate fields with the bare `whenever` type. The SQLAlchemy column type is resolved automatically via the `get_sqlalchemy_type` patch that `activemodel` applies on import.
-
-A full runnable SQLite example (TypeID + `PlainDateTime`) lives in [Examples](examples.html.md) and is included from `examples/whenever_typeid_and_sqlite.py`.
-
-```python
-from whenever import Instant, PlainDateTime, ZonedDateTime
-from activemodel import BaseModel
-from activemodel.mixins import TypeIDPrimaryKey
-
-class Event(BaseModel, table=True):
-    id: str = TypeIDPrimaryKey("event")
-    occurred_at: Instant
-    scheduled_at: ZonedDateTime | None = None
-    local_time: PlainDateTime | None = None
-```
-
-`Instant` and `ZonedDateTime` both map to `TIMESTAMP WITH TIME ZONE` on Postgres. The difference is that `Instant` is always UTC-normalized whereas `ZonedDateTime` carries a timezone at the application level. Neither preserves the original IANA timezone name in the database — on read, `ZonedDateTime` is reconstructed from the stored UTC offset.
-
-`PlainDateTime` maps to `TIMESTAMP WITHOUT TIME ZONE` and has no timezone at all, matching the behavior of SQLite and Postgres naive datetimes.
-
-## Reading and writing
-
-Values round-trip transparently through SQLAlchemy:
-
-```python
-from whenever import Instant, ZonedDateTime
-
-event = Event(
-    occurred_at=Instant.now(),
-    scheduled_at=ZonedDateTime.now_in_system_tz(),
-).save()
-
-fetched = Event.get(event.id)
-assert isinstance(fetched.occurred_at, Instant)
-assert isinstance(fetched.scheduled_at, ZonedDateTime)
-```
-
-## Factories
-
-`ActiveModelFactory` registers providers for all three types automatically, so any factory subclass generates valid values without extra configuration:
-
-```python
-from activemodel.pytest.factories import ActiveModelFactory
-from my_app.models import Event
-
-class EventFactory(ActiveModelFactory[Event]):
-    __model__ = Event
-
-event = EventFactory.build()
-assert isinstance(event.occurred_at, Instant)
-```
-
-Generated values use the system timezone:
-
-- `Instant` → `Instant.now()`
-- `ZonedDateTime` → `ZonedDateTime.now_in_system_tz()`
-- `PlainDateTime` → `ZonedDateTime.now_in_system_tz().to_plain()`
-
-To override a field with a specific value, pass it as a keyword argument:
-
-```python
-from whenever import Instant
-
-past_event = EventFactory.build(occurred_at=Instant.now().subtract(hours=24))
-```
-
-## Pydantic JSON schema
-
-`Date` and `Time` validate and serialize correctly in Pydantic models but will not carry a `"format"` hint in the generated JSON schema — they produce `{"type": "string"}` rather than `{"type": "string", "format": "date"}`. This is a limitation of `whenever.Date` and `whenever.Time` being Rust extension types; Python cannot add `__get_pydantic_json_schema__` to them.
 
 

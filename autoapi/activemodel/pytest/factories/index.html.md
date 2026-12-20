@@ -13,7 +13,7 @@ Notes on polyfactory:
 
 ## Module Contents
 
-### *class* activemodel.pytest.factories.SQLModelFactory
+### *class* activemodel.pytest.factories.SQLModelFactory`T: sqlmodel.SQLModel`
 
 Bases: `polyfactory.factories.pydantic_factory.ModelFactory`[`T`]
 
@@ -33,7 +33,7 @@ This is an override of BaseFactory.should_set_field_value.
 * **Returns:**
   A boolean determining whether a value should be set for the given field_meta.
 
-### *class* activemodel.pytest.factories.ActiveModelFactory
+### *class* activemodel.pytest.factories.ActiveModelFactory`T: activemodel.base_model.BaseModel`
 
 Bases: [`SQLModelFactory`](#activemodel.pytest.factories.SQLModelFactory)[`T`]
 

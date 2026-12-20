@@ -2,12 +2,11 @@
 
 > ActiveModel: SQLModel with ActiveRecord-style developer ergonomics. ORM helpers, TypeID/whenever integrations, pytest fixtures, and JSONB mutation tracking.
 
-
 2026, Michael Bianco
 
 ## Pages in this subsection
 
-- [activemodel.types.whenever.time_type](index.html.md): | &#96;TimeType&#96;   | SQLAlchemy TypeDecorator for whenever.Time.   |
+- [activemodel.types.whenever.time_type](index.html.md): | TimeType | SQLAlchemy TypeDecorator for whenever.Time. |
 
 ## Optional
 

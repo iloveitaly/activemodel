@@ -7,7 +7,7 @@
 
 ## Module Contents
 
-### *class* activemodel.query_wrapper.QueryWrapper(cls: [type](https://docs.python.org/3/builtins/functions.html#type)[TModel], \*args: Any)
+### *class* activemodel.query_wrapper.QueryWrapper`TModel: sqlmodel.SQLModel`(cls: [type](https://docs.python.org/3/builtins/functions.html#type)[TModel], \*args: Any)
 
 Bases: [`activemodel.types.sqlalchemy_protocol.SQLAlchemyQueryMethods`](../types/sqlalchemy_protocol/index.md#activemodel.types.sqlalchemy_protocol.SQLAlchemyQueryMethods)[`TModel`]
 

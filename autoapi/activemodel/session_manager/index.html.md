@@ -20,13 +20,13 @@ database environment when testing.
 
 ## Module Contents
 
-### *class* activemodel.session_manager.SessionManager(database_url: [str](https://docs.python.org/3/builtins/stdtypes.html#str), , engine_options: [dict](https://docs.python.org/3/builtins/stdtypes.html#dict)[[str](https://docs.python.org/3/builtins/stdtypes.html#str), Any] | [None](https://docs.python.org/3/builtins/constants.html#None) = None)
+### *class* activemodel.session_manager.SessionManager(database_url: [str](https://docs.python.org/3/builtins/stdtypes.html#str), `*`, engine_options: [dict](https://docs.python.org/3/builtins/stdtypes.html#dict)[[str](https://docs.python.org/3/builtins/stdtypes.html#str), Any] | [None](https://docs.python.org/3/builtins/constants.html#None) = None)
 
 #### session_connection *: sqlalchemy.Connection | [None](https://docs.python.org/3/builtins/constants.html#None)*
 
 optionally specify a specific session connection to use for all get_session() calls, useful for testing and migrations
 
-#### *classmethod* get_instance(database_url: [str](https://docs.python.org/3/builtins/stdtypes.html#str) | [None](https://docs.python.org/3/builtins/constants.html#None) = None, , engine_options: [dict](https://docs.python.org/3/builtins/stdtypes.html#dict)[[str](https://docs.python.org/3/builtins/stdtypes.html#str), Any] | [None](https://docs.python.org/3/builtins/constants.html#None) = None) → [SessionManager](#activemodel.session_manager.SessionManager)
+#### *classmethod* get_instance(database_url: [str](https://docs.python.org/3/builtins/stdtypes.html#str) | [None](https://docs.python.org/3/builtins/constants.html#None) = None, `*`, engine_options: [dict](https://docs.python.org/3/builtins/stdtypes.html#dict)[[str](https://docs.python.org/3/builtins/stdtypes.html#str), Any] | [None](https://docs.python.org/3/builtins/constants.html#None) = None) → [SessionManager](#activemodel.session_manager.SessionManager)
 
 #### get_engine() → sqlalchemy.Engine
 
@@ -34,7 +34,7 @@ optionally specify a specific session connection to use for all get_session() ca
 
 get a new database session, respecting any globally set sessions
 
-### activemodel.session_manager.init(database_url: [str](https://docs.python.org/3/builtins/stdtypes.html#str), , engine_options: [dict](https://docs.python.org/3/builtins/stdtypes.html#dict)[[str](https://docs.python.org/3/builtins/stdtypes.html#str), Any] | [None](https://docs.python.org/3/builtins/constants.html#None) = None) → [SessionManager](#activemodel.session_manager.SessionManager)
+### activemodel.session_manager.init(database_url: [str](https://docs.python.org/3/builtins/stdtypes.html#str), `*`, engine_options: [dict](https://docs.python.org/3/builtins/stdtypes.html#dict)[[str](https://docs.python.org/3/builtins/stdtypes.html#str), Any] | [None](https://docs.python.org/3/builtins/constants.html#None) = None) → [SessionManager](#activemodel.session_manager.SessionManager)
 
 configure activemodel to connect to a specific database
 

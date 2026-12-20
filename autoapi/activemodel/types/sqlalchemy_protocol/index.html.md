@@ -17,7 +17,7 @@ files.
 
 ## Module Contents
 
-### *class* activemodel.types.sqlalchemy_protocol.SQLAlchemyQueryMethods
+### *class* activemodel.types.sqlalchemy_protocol.SQLAlchemyQueryMethods`T: sqlmodel.SQLModel`
 
 Bases: `Protocol`
 
