@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.26.1](https://github.com/iloveitaly/activemodel/compare/v0.26.0...v0.26.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* bump sqlmodel to 0.0.51 ([#226](https://github.com/iloveitaly/activemodel/issues/226)) ([7fc5189](https://github.com/iloveitaly/activemodel/commit/7fc5189a6404cdd9f0659621b1634cbba6a8c9ba))
+
 ## [0.26.0](https://github.com/iloveitaly/activemodel/compare/v0.25.3...v0.26.0) (2026-12-04)
 
 
