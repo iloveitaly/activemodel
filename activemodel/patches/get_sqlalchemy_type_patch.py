@@ -24,10 +24,10 @@ from activemodel.types.whenever import (
 )
 from activemodel.utils import hash_function_code
 
-# https://github.com/fastapi/sqlmodel/blob/0.0.50/sqlmodel/main.py#L724
+# https://github.com/fastapi/sqlmodel/blob/0.0.51/sqlmodel/main.py#L725
 assert (
     hash_function_code(sqlmodel.main.get_sqlalchemy_type)
-    == "8c3e0912c0d507ca18b6db65494fb3e85f09b7eddd7fe91da9af95e2e41cfd31"
+    == "00a661c1492826aac42ac2cc1ce1033317f3bf93b4f149407dcb84e66630208d"
 ), (
     f"get_sqlalchemy_type has changed, please verify the patch is still valid: {hash_function_code(sqlmodel.main.get_sqlalchemy_type)}"
 )
